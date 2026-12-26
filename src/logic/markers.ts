@@ -1,6 +1,7 @@
 import type { ChartScale } from './chart-scale';
 import { newYorkDay, newYorkTime } from './format';
 import type { RateDecision, Release } from './macro';
+import { matchSurprise, type EarningsSurprise } from './earnings';
 import type { QuarterlyEps } from './pe';
 import type { AssetKind, GapPoint } from './types';
 
@@ -13,6 +14,12 @@ export type EarningsEvent = {
   /** The quarter these results cover, and the same quarter a year before, where filings have them. */
   quarter?: QuarterlyEps;
   yearBefore?: QuarterlyEps;
+  surprise?: {
+    epsActual?: number;
+    epsEstimate?: number;
+    revenueActual?: number;
+    revenueEstimate?: number;
+  };
 };
 
 export type MarkerEvent =
@@ -48,15 +55,26 @@ export const releaseMarkers = (releases: Release[]): Marker[] =>
 
 const daysBetween = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / 86_400_000;
 
-export function earningsMarkers(releases: { date: string; url: string }[], quarters: QuarterlyEps[]): Marker[] {
+export function earningsMarkers(
+  releases: { date: string; url: string }[],
+  quarters: QuarterlyEps[],
+  surprises: EarningsSurprise[] = [],
+): Marker[] {
   return releases.map(({ date, url }) => {
     const quarter = quarters.findLast(({ end }) => end < date && daysBetween(end, date) < 100);
     const yearBefore = quarter && quarters.find(({ end }) => Math.abs(daysBetween(end, quarter.end) - 365) < 15);
+    const matched = matchSurprise(surprises, quarter?.end, date);
+    const surprise = matched && {
+      epsActual: matched.epsActual,
+      epsEstimate: matched.epsEstimate,
+      revenueActual: matched.revenueActual,
+      revenueEstimate: matched.revenueEstimate,
+    };
     return {
       id: `earnings-${date}`,
       category: 'earnings',
       date,
-      event: { type: 'earnings', earnings: { date, url, quarter, yearBefore } },
+      event: { type: 'earnings', earnings: { date, url, quarter, yearBefore, surprise } },
     };
   });
 }

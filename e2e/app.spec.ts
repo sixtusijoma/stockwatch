@@ -34,6 +34,132 @@ async function refocus(page: Page) {
   });
 }
 
+test('watchlist shows market status and opens a header index', async ({ page }) => {
+  await openApp(page);
+  await expect(page.getByText('U.S. MARKETS CLOSED')).toBeVisible();
+  await expect(page.getByLabel('Market indexes and commodities')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'S&P 500', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Gold', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Bitcoin', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'S&P 500', exact: true }).click();
+  await expect(page.getByText('S&P 500', { exact: true })).toBeVisible();
+  await expect(page.getByRole('tab', { name: '1D' })).toBeVisible();
+  await page.getByRole('tab', { name: 'P/E' }).click();
+  await expect(page.getByText('No P/E for indexes')).toBeVisible();
+});
+
+test('swiping a watchlist row reveals Remove, and a long press reorders', async ({ page }) => {
+  await openApp(page);
+  const apple = appleRow(page);
+  const box = await apple.boundingBox();
+  expect(box).toBeTruthy();
+  await page.mouse.move(box!.x + box!.width - 24, box!.y + box!.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box!.x + 36, box!.y + box!.height / 2, { steps: 12 });
+  await page.mouse.up();
+  await expect(page.getByRole('button', { name: 'Remove AAPL from list' })).toBeVisible();
+  await page.getByRole('button', { name: 'Remove AAPL from list' }).click();
+  await expect(appleRow(page)).toHaveCount(0);
+
+  await page.reload();
+  await expect(appleRow(page)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^NVDA NVIDIA/ })).toBeVisible();
+
+  const nvda = page.getByRole('button', { name: /^NVDA NVIDIA/ });
+  const nvdaBox = await nvda.boundingBox();
+  expect(nvdaBox).toBeTruthy();
+  await page.mouse.move(nvdaBox!.x + 40, nvdaBox!.y + nvdaBox!.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(450);
+  await page.mouse.move(nvdaBox!.x + 40, nvdaBox!.y + nvdaBox!.height / 2 + 80, { steps: 10 });
+  await page.mouse.up();
+  await expect(page.getByRole('button', { name: /^MSFT Microsoft/ })).toBeVisible();
+  const msft = await page.getByRole('button', { name: /^MSFT Microsoft/ }).boundingBox();
+  const moved = await page.getByRole('button', { name: /^NVDA NVIDIA/ }).boundingBox();
+  expect(msft && moved && msft.y < moved.y).toBe(true);
+  await saveCoverage(page);
+  await page.reload();
+  await expect(page.getByRole('button', { name: /^MSFT Microsoft/ })).toBeVisible();
+  const msftAfter = await page.getByRole('button', { name: /^MSFT Microsoft/ }).boundingBox();
+  const nvdaAfter = await page.getByRole('button', { name: /^NVDA NVIDIA/ }).boundingBox();
+  expect(msftAfter && nvdaAfter && msftAfter.y < nvdaAfter.y).toBe(true);
+});
+
+test('scrubbing an event line keeps the chart in place and shows Fed and earnings details', async ({ page }) => {
+  await openApple(page);
+  await page.getByRole('tab', { name: '1Y' }).click();
+  await expect(page.getByText('Past year')).toBeVisible();
+  await expect(page.getByText('Fed decisions')).toBeVisible();
+  await expect(page.getByText('Earnings')).toBeVisible();
+
+  const chart = page.getByLabel(/Chart\. Drag to inspect/);
+  const before = await chart.boundingBox();
+  expect(before).toBeTruthy();
+
+  let sawFed = false;
+  let sawEarnings = false;
+  await page.mouse.move(before!.x + 8, before!.y + before!.height / 2);
+  await page.mouse.down();
+  for (let i = 1; i <= 28; i++) {
+    await page.mouse.move(before!.x + (before!.width * i) / 28, before!.y + before!.height / 2);
+    const during = await chart.boundingBox();
+    expect(during!.y).toBe(before!.y);
+    sawFed = sawFed || (await page.getByText(/Fed (held rates|cut|raised) .*·/).isVisible().catch(() => false));
+    sawEarnings = sawEarnings || (await page.getByText(/(Beat|Miss|Met) · Rev /).isVisible().catch(() => false));
+  }
+  await page.mouse.up();
+  expect(sawFed).toBe(true);
+  expect(sawEarnings).toBe(true);
+  const after = await chart.boundingBox();
+  expect(after!.y).toBe(before!.y);
+});
+
+test('event sheet next and previous stay open on tap', async ({ page }) => {
+  await openApple(page);
+  await page.getByRole('tab', { name: '1Y' }).click();
+  await expect(page.getByText('Past year')).toBeVisible();
+  const chart = page.getByLabel(/Chart\. Drag to inspect/);
+  const box = await chart.boundingBox();
+  expect(box).toBeTruthy();
+  let opened = false;
+  for (let i = 1; i < 24 && !opened; i++) {
+    await page.touchscreen.tap(box!.x + (box!.width * i) / 24, box!.y + box!.height / 2);
+    opened = await page.getByText(/on this chart/).isVisible().catch(() => false);
+  }
+  expect(opened).toBe(true);
+  const first = await page.getByText(/on this chart/).textContent();
+  await page.getByLabel('Next event').click();
+  await expect(page.getByText(/on this chart/)).toBeVisible();
+  await expect(page.getByLabel('Dismiss')).toBeVisible();
+  await page.getByLabel('Previous event').click();
+  await expect(page.getByText(/on this chart/)).toBeVisible();
+  expect(first).toBeTruthy();
+});
+
+test('earnings sheet shows beat or miss and revenue against the estimate', async ({ page }) => {
+  await openApple(page);
+  await page.getByRole('tab', { name: '1Y' }).click();
+  await expect(page.getByText('Earnings')).toBeVisible();
+  const chart = page.getByLabel(/Chart\. Drag to inspect/);
+  const box = await chart.boundingBox();
+  expect(box).toBeTruthy();
+  let opened = false;
+  for (let i = 1; i < 28 && !opened; i++) {
+    await page.touchscreen.tap(box!.x + (box!.width * i) / 28, box!.y + box!.height / 2);
+    opened = await page.getByText(/on this chart/).isVisible().catch(() => false);
+  }
+  expect(opened).toBe(true);
+  for (let i = 0; i < 12; i++) {
+    if (await page.getByText(/(Beat|Miss|Met) · Rev /).isVisible().catch(() => false)) break;
+    const next = page.getByLabel('Next event');
+    if (await next.isDisabled()) break;
+    await next.click();
+  }
+  await expect(page.getByText(/(Beat|Miss|Met) · Rev /)).toBeVisible();
+  await expect(page.getByText(/Rev \$/)).toBeVisible();
+  await expect(page.getByText(/est\./)).toBeVisible();
+});
+
 test('watchlist CRUD persists across a reload', async ({ page }) => {
   await openApp(page);
   await expect(appleRow(page)).toBeVisible();
@@ -54,7 +180,7 @@ test('watchlist CRUD persists across a reload', async ({ page }) => {
   await page.getByLabel('Edit list').click();
   await page.getByLabel('List name').fill('Core');
   await page.getByLabel('List name').blur();
-  await page.getByLabel('Close').click();
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(page.getByLabel('Core. Switch list')).toBeVisible();
 
   await saveCoverage(page);
@@ -207,7 +333,7 @@ test('event categories, money supply and saving', async ({ page }) => {
   await page.getByRole('switch', { name: 'CPI' }).click();
   await page.getByRole('switch', { name: 'Core PCE' }).click();
   await page.getByRole('switch', { name: 'Jobs, GDP, PPI' }).click();
-  await page.getByLabel('Close').click();
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(page.getByText('Events on the chart')).toHaveCount(0);
   await expect(page.getByText('CPI', { exact: true })).toBeVisible();
 
@@ -216,14 +342,14 @@ test('event categories, money supply and saving', async ({ page }) => {
   await page.getByText('What’s covered').click();
   await expect(page.getByText('What Global M2 covers')).toBeVisible();
   await expect(page.getByText('Euro area', { exact: true })).toBeVisible();
-  await page.getByLabel('Close').click();
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
 
   await page.getByLabel('Save to lists').click();
   await expect(page.getByText('Save to lists')).toBeVisible();
   await page.getByRole('checkbox', { name: 'Essentials' }).click();
   await page.getByRole('button', { name: 'New list' }).click();
   await expect(page.getByLabel('List name')).toBeVisible();
-  await page.getByLabel('Close').click();
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
 });
 
 test('a chart that never loaded can be retried, and the watchlist says when prices fail', async ({ page }) => {
@@ -273,9 +399,9 @@ test('editing a list can rename, reorder, remove and keep it', async ({ page }) 
   await page.getByLabel('List name').blur();
   await expect(page.getByLabel('List name')).toHaveValue('Essentials');
   await page.getByLabel('Move NVDA up').click();
-  await page.getByLabel('Remove AAPL').click();
-  await expect(page.getByLabel('Remove AAPL')).toHaveCount(0);
-  await page.getByLabel('Close').click();
+  await page.getByLabel('Remove AAPL', { exact: true }).click();
+  await expect(page.getByLabel('Remove AAPL', { exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(page.getByRole('button', { name: /^NVDA/ })).toBeVisible();
 
   await page.getByLabel('Essentials. Switch list').click();
@@ -288,7 +414,7 @@ test('editing a list can rename, reorder, remove and keep it', async ({ page }) 
   await page.getByRole('button', { name: 'Delete list' }).click();
   await page.getByRole('button', { name: 'Keep it' }).click();
   await expect(page.getByRole('button', { name: 'Delete list' })).toBeVisible();
-  await page.getByLabel('Close').click();
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
 });
 
 test('dragging the chart inspects a point, including on a down day', async ({ page }) => {
@@ -303,8 +429,8 @@ test('dragging the chart inspects a point, including on a down day', async ({ pa
   await expect(page.getByLabel(/Chart\. Drag to inspect/)).toBeVisible();
 
   await page.getByLabel('Back').click();
-  await expect(page.getByRole('button', { name: /^CL/ })).toBeVisible();
-  await expect(page.getByText('−0.44%')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^CL Crude Oil/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^CL Crude Oil/ }).getByText('−0.44%')).toBeVisible();
 });
 
 test.describe('dark appearance', () => {
@@ -312,5 +438,7 @@ test.describe('dark appearance', () => {
   test('opens the watchlist in dark mode', async ({ page }) => {
     await openApp(page);
     await expect(appleRow(page)).toBeVisible();
+    await expect(page.getByText('U.S. MARKETS CLOSED')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'S&P 500', exact: true })).toBeVisible();
   });
 });

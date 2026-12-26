@@ -1,8 +1,9 @@
-import { COMMODITIES, displayName, kindOf } from '../logic/assets';
+import { COMMODITIES, displayName, kindOf, MARKET_HEADER_SYMBOLS } from '../logic/assets';
+import { newYorkDay } from '../logic/format';
+import type { SessionHours } from '../logic/market-hours';
 import type { SearchHit } from '../logic/search';
 import type { Point, Quote, Split, Timeframe } from '../logic/types';
 import type { WatchRow } from '../logic/watch-row';
-import { newYorkDay } from '../logic/format';
 import { getJson } from './http';
 
 const HOST = 'https://query1.finance.yahoo.com';
@@ -25,7 +26,11 @@ type Meta = {
   fiftyTwoWeekHigh?: number;
   chartPreviousClose: number;
   dataGranularity: string;
-  currentTradingPeriod: { regular: { start: number; end: number } };
+  currentTradingPeriod: {
+    pre?: { start: number; end: number };
+    regular: { start: number; end: number };
+    post?: { start: number; end: number };
+  };
 };
 
 type ChartResult = {
@@ -36,7 +41,7 @@ type ChartResult = {
 };
 
 function readPoints({ timestamp = [], indicators }: ChartResult): Point[] {
-  const closes = indicators.quote[0].close ?? [];
+  const closes = indicators.quote[0]?.close ?? [];
   return timestamp.flatMap((seconds, i) => {
     const close = closes[i];
     return close == null ? [] : [{ t: seconds * 1000, v: close }];
@@ -54,7 +59,9 @@ function readQuote(meta: Meta, intraday: Point[]): Quote {
   // Yahoo's crypto percentage disagrees with its own prices, and its futures "previous close" is
   // wrong once a session settles, so each kind uses the figure that holds up for it.
   const previous =
-    kind === 'crypto' ? last24Hours(intraday, at)[0].v : price / (1 + meta.regularMarketChangePercent / 100);
+    kind === 'crypto' || kind === 'currency'
+      ? (last24Hours(intraday, at)[0]?.v ?? price / (1 + meta.regularMarketChangePercent / 100))
+      : price / (1 + meta.regularMarketChangePercent / 100);
   const { start, end } = meta.currentTradingPeriod.regular;
   const now = Date.now();
 
@@ -67,7 +74,7 @@ function readQuote(meta: Meta, intraday: Point[]): Quote {
     change: price - previous,
     changePct: (price / previous - 1) * 100,
     at,
-    isOpen: kind === 'crypto' || (now >= start * 1000 && now < end * 1000),
+    isOpen: kind === 'crypto' || kind === 'currency' || (now >= start * 1000 && now < end * 1000),
     dayLow: meta.regularMarketDayLow,
     dayHigh: meta.regularMarketDayHigh,
     yearLow: meta.fiftyTwoWeekLow,
@@ -184,21 +191,67 @@ export async function fetchHistory(symbol: string, timeframe: Timeframe): Promis
   };
 }
 
-async function requestSparks(symbols: string[], range: string): Promise<WatchRow[]> {
+async function requestSparkResults(symbols: string[], range: string): Promise<ChartResult[]> {
   const url = `${HOST}/v7/finance/spark?symbols=${symbols.map(encodeURIComponent).join(',')}&range=${range}&interval=15m`;
   const { spark } = await getJson<{ spark: { result: { response: ChartResult[] }[] } }>(url);
-  return spark.result.map(({ response }) => {
-    const all = readPoints(response[0]);
-    const quote = readQuote(response[0].meta, all);
-    const points = quote.kind === 'crypto' ? last24Hours(all, quote.at) : all;
-    return { quote, points };
-  });
+  return spark.result.map(({ response }) => response[0]);
+}
+
+function rowFromSpark(result: ChartResult): WatchRow {
+  const all = readPoints(result);
+  const quote = readQuote(result.meta, all);
+  const points = quote.kind === 'crypto' || quote.kind === 'currency' ? last24Hours(all, quote.at) : all;
+  return { quote, points };
+}
+
+async function requestSparks(symbols: string[], range: string): Promise<WatchRow[]> {
+  return (await requestSparkResults(symbols, range)).map(rowFromSpark);
+}
+
+const lastSession = (points: Point[]) => {
+  if (points.length === 0) return points;
+  const day = newYorkDay(points[points.length - 1].t);
+  return points.filter((point) => newYorkDay(point.t) === day);
+};
+
+const toMs = (window: { start: number; end: number }) => ({ start: window.start * 1000, end: window.end * 1000 });
+
+function sessionFrom(meta: Meta): SessionHours | null {
+  const { pre, regular, post } = meta.currentTradingPeriod;
+  if (!pre || !post) return null;
+  return { pre: toMs(pre), regular: toMs(regular), post: toMs(post) };
+}
+
+export type MarketHeader = { rows: Record<string, WatchRow>; session: SessionHours | null };
+
+/** Yahoo’s default header strip, plus the S&P session windows used for the market-status line. */
+export async function fetchMarketHeader(): Promise<MarketHeader> {
+  const crypto = MARKET_HEADER_SYMBOLS.filter((symbol) => symbol.endsWith('-USD'));
+  const listed = MARKET_HEADER_SYMBOLS.filter((symbol) => !symbol.endsWith('-USD'));
+  const [listedResults, cryptoResults] = await Promise.all([
+    requestSparkResults(listed, '1d'),
+    requestSparkResults(crypto, '2d'),
+  ]);
+  const missing = listedResults.filter((result) => readPoints(result).length === 0).map((result) => result.meta.symbol);
+  const filled = missing.length > 0 ? await requestSparkResults(missing, '5d') : [];
+  const bySymbol = new Map([...listedResults, ...filled, ...cryptoResults].map((result) => [result.meta.symbol, result]));
+  const rows = Object.fromEntries(
+    MARKET_HEADER_SYMBOLS.flatMap((symbol) => {
+      const result = bySymbol.get(symbol);
+      if (!result) return [];
+      const row = rowFromSpark(result);
+      const points = row.quote.kind === 'crypto' || row.quote.kind === 'currency' ? row.points : lastSession(row.points);
+      return [[symbol, { ...row, points: points.length > 0 ? points : row.points }]];
+    }),
+  );
+  const session = sessionFrom(bySymbol.get('^GSPC')?.meta ?? listedResults[0]?.meta) ?? null;
+  return { rows, session };
 }
 
 /** Quotes and one-day sparklines for a watchlist, keyed by symbol. */
 export async function fetchWatchRows(symbols: string[]): Promise<Record<string, WatchRow>> {
-  const crypto = symbols.filter((symbol) => symbol.endsWith('-USD'));
-  const listed = symbols.filter((symbol) => !symbol.endsWith('-USD'));
+  const crypto = symbols.filter((symbol) => symbol.endsWith('-USD')).sort();
+  const listed = symbols.filter((symbol) => !symbol.endsWith('-USD')).sort();
   const batches = (group: string[], range: string) =>
     Array.from({ length: Math.ceil(group.length / SPARK_LIMIT) }, (_, i) =>
       requestSparks(group.slice(i * SPARK_LIMIT, (i + 1) * SPARK_LIMIT), range),
@@ -235,7 +288,7 @@ export async function searchSymbols(query: string): Promise<SearchHit[]> {
   const { quotes } = await getJson<{ quotes: YahooHit[] }>(url);
   const hits = quotes.flatMap((hit): SearchHit[] => {
     const kind = kindOf(hit.quoteType);
-    if (!kind || kind === 'commodity' || !US_EXCHANGES.has(hit.exchange)) return [];
+    if (!kind || kind === 'commodity' || kind === 'index' || kind === 'currency' || !US_EXCHANGES.has(hit.exchange)) return [];
     if (kind === 'crypto' && !hit.symbol.endsWith('-USD')) return [];
     const name = displayName(hit.symbol, hit.longname ?? hit.shortname ?? hit.symbol);
     return [{ symbol: hit.symbol, name, kind, exchange: kind === 'crypto' ? 'Crypto' : hit.exchDisp }];

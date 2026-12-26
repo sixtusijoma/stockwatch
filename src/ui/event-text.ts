@@ -1,4 +1,5 @@
-import { formatDay, formatMonth, formatPrice, formatQuarter } from '../logic/format';
+import { earningsResult } from '../logic/earnings';
+import { formatDay, formatMonth, formatPrice, formatQuarter, formatRateRange, formatRevenue } from '../logic/format';
 import type { Release, ReleaseKind } from '../logic/macro';
 import type { EventCategory, MarkerEvent } from '../logic/markers';
 
@@ -30,6 +31,8 @@ export type Figure = { value: string; label: string };
 
 export type EventDetails = {
   title: string;
+  /** Compact line shown while scrubbing, which never changes the chart’s place on the page. */
+  caption: string;
   /** When it came out, never the period it covers. */
   released: string;
   figures: Figure[];
@@ -70,33 +73,62 @@ export function describeEvent(event: MarkerEvent): EventDetails {
       const { date, range } = event.decision;
       const released = `Announced ${formatDay(date)}`;
       if (!range) {
-        return { title: 'Fed decision', released, figures: [], note: 'FRED publishes the new target rate the next day.' };
+        return {
+          title: 'Fed decision',
+          caption: 'Fed decision',
+          released,
+          figures: [],
+          note: 'FRED publishes the new target rate the next day.',
+        };
       }
       const { lower, upper, change } = range;
       const points = Math.round(Math.abs(change) * 100);
+      const band = formatRateRange(lower, upper);
+      const title =
+        change === 0 ? `Fed held rates · ${band}` : change > 0 ? `Fed raised ${points} bps · ${band}` : `Fed cut ${points} bps · ${band}`;
       return {
-        title: change === 0 ? 'Fed held rates' : change > 0 ? 'Fed raised rates' : 'Fed cut rates',
+        title,
+        caption: title,
         released,
         figures: [
-          { value: lower === upper ? `${upper}%` : `${lower}–${upper}%`, label: 'target rate' },
+          { value: band, label: 'target rate' },
           { value: points === 0 ? 'No change' : `${change > 0 ? '+' : '−'}${points} bp`, label: 'from before' },
         ],
         note: 'Sources: Federal Reserve calendar, FRED.',
       };
     }
     case 'earnings': {
-      const { date, url, quarter, yearBefore } = event.earnings;
+      const { date, url, quarter, yearBefore, surprise } = event.earnings;
+      const epsActual = surprise?.epsActual ?? quarter?.value;
+      const result =
+        surprise?.epsActual !== undefined && surprise.epsEstimate !== undefined
+          ? earningsResult(surprise.epsActual, surprise.epsEstimate)
+          : undefined;
+      const revenue =
+        surprise?.revenueActual === undefined
+          ? undefined
+          : surprise.revenueEstimate === undefined
+            ? `Rev ${formatRevenue(surprise.revenueActual)}`
+            : `Rev ${formatRevenue(surprise.revenueActual)} vs ${formatRevenue(surprise.revenueEstimate)} est.`;
+      const caption = [result, revenue].filter(Boolean).join(' · ') || 'Quarterly results';
       return {
-        title: 'Quarterly results',
+        title: result ? `${result} · Quarterly results` : 'Quarterly results',
+        caption,
         released: `Released ${formatDay(date)}`,
-        figures: quarter
-          ? [
-              { value: formatPrice(quarter.value), label: 'diluted EPS' },
-              ...(yearBefore ? [{ value: formatPrice(yearBefore.value), label: 'a year earlier' }] : []),
-            ]
-          : [],
+        figures: [
+          ...(result ? [{ value: result, label: 'vs EPS estimate' }] : []),
+          ...(epsActual !== undefined ? [{ value: formatPrice(epsActual), label: 'diluted EPS' }] : []),
+          ...(surprise?.epsEstimate !== undefined ? [{ value: formatPrice(surprise.epsEstimate), label: 'EPS estimate' }] : []),
+          ...(surprise?.revenueActual !== undefined
+            ? [{ value: formatRevenue(surprise.revenueActual), label: 'revenue' }]
+            : []),
+          ...(surprise?.revenueEstimate !== undefined
+            ? [{ value: formatRevenue(surprise.revenueEstimate), label: 'revenue estimate' }]
+            : []),
+          ...(yearBefore ? [{ value: formatPrice(yearBefore.value), label: 'EPS a year earlier' }] : []),
+        ],
         note: quarter
-          ? `For the quarter ended ${formatDay(quarter.end)}, in today’s shares. Source: SEC filings.`
+          ? `For the quarter ended ${formatDay(quarter.end)}, in today’s shares. EPS from SEC filings. Beat or miss and revenue from Yahoo Finance, with StockAnalysis for older revenue and Finviz when it still publishes the revenue consensus.`
           : 'SEC data has no EPS for this quarter.',
         link: { label: 'Open the SEC filing', url },
       };
@@ -104,8 +136,10 @@ export function describeEvent(event: MarkerEvent): EventDetails {
     case 'release': {
       const { release } = event;
       const period = release.kind === 'gdp' ? formatQuarter(release.period) : formatMonth(release.period);
+      const title = `${RELEASE_NAMES[release.kind]} for ${period}`;
       return {
-        title: `${RELEASE_NAMES[release.kind]} for ${period}`,
+        title,
+        caption: title,
         released: `Released ${formatDay(release.date)}`,
         figures: releaseFigures(release),
         note: releaseNote(release),

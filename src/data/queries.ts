@@ -9,8 +9,9 @@ import { fetchGlobalM2 } from './m2';
 import { loadRateDecisions, loadReleases } from './macro';
 import { fetchCatalyst } from './news';
 import { fetchCiks, fetchEarningsReleases, fetchEpsFacts } from './sec';
+import { fetchEarningsSurprises } from './earnings';
 import { fetchForwardPe } from './forward-pe';
-import { fetchHistory, fetchQuote, fetchTopCrypto, fetchWatchRows, searchSymbols } from './yahoo';
+import { fetchHistory, fetchMarketHeader, fetchQuote, fetchTopCrypto, fetchWatchRows, searchSymbols } from './yahoo';
 
 const SECOND = 1000;
 const HOUR = 3600 * SECOND;
@@ -20,6 +21,14 @@ export const useWatchRows = (symbols: string[]) =>
     queryKey: ['rows', symbols],
     queryFn: () => fetchWatchRows(symbols),
     enabled: symbols.length > 0,
+    refetchInterval: 30 * SECOND,
+    placeholderData: keepPreviousData,
+  });
+
+export const useMarketHeader = () =>
+  useQuery({
+    queryKey: ['market-header'],
+    queryFn: fetchMarketHeader,
     refetchInterval: 30 * SECOND,
     placeholderData: keepPreviousData,
   });
@@ -72,11 +81,12 @@ export const useGlobalM2 = (enabled: boolean) =>
 async function loadEarnings(client: QueryClient, symbol: string): Promise<Marker[]> {
   const ciks = await client.ensureQueryData(ciksQuery);
   if (!(symbol in ciks)) return [];
-  const [releases, { quarters }] = await Promise.all([
+  const [releases, { quarters }, surprises] = await Promise.all([
     fetchEarningsReleases(ciks[symbol], newYorkDay(Date.now())),
     client.ensureQueryData(fundamentalsQuery(symbol)),
+    fetchEarningsSurprises(symbol),
   ]);
-  return earningsMarkers(releases, quarters);
+  return earningsMarkers(releases, quarters, surprises);
 }
 
 async function loadMacro(): Promise<Marker[]> {

@@ -42,8 +42,12 @@ describe('earningsMarkers', () => {
   const quarters = [quarter('2025-09-27', 1.85), quarter('2025-12-27', 2.4), quarter('2026-06-27', 2.02), quarter('2026-09-26', 2.1)];
 
   it('pairs a release with the quarter just ended and the one a year before', () => {
-    const [marker] = earningsMarkers([{ date: '2026-10-29', url: '' }], quarters);
-    expect(marker.event).toMatchObject({ earnings: { quarter: { value: 2.1 }, yearBefore: { value: 1.85 } } });
+    const [marker] = earningsMarkers([{ date: '2026-10-29', url: '' }], quarters, [
+      { quarterEnd: '2026-09-30', epsActual: 2.1, epsEstimate: 1.9, revenueActual: 100 },
+    ]);
+    expect(marker.event).toMatchObject({
+      earnings: { quarter: { value: 2.1 }, yearBefore: { value: 1.85 }, surprise: { epsEstimate: 1.9, revenueActual: 100 } },
+    });
   });
 
   it('leaves EPS out when filings do not have the quarter', () => {

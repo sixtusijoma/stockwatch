@@ -1,3 +1,5 @@
+import type { AssetKind } from './types';
+
 const priceFormat = (digits: number) =>
   new Intl.NumberFormat('en-US', {
     style: 'currency',
@@ -14,6 +16,20 @@ function priceDigits(value: number): number {
 
 export const formatPrice = (value: number) => priceFormat(priceDigits(value)).format(value);
 
+/** Indexes, yields and FX are not dollar prices, so they keep Yahoo’s own precision. */
+export function formatQuote(kind: AssetKind, value: number): string {
+  if (kind === 'currency') return value.toFixed(4);
+  if (kind === 'index') {
+    const digits = Math.abs(value) < 20 ? 3 : 2;
+    return new Intl.NumberFormat('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value);
+  }
+  return formatPrice(value);
+}
+
+export function formatRevenue(value: number): string {
+  return `$${formatCompact(value)}`;
+}
+
 /** Signed change, using the precision of the price it belongs to. */
 export function formatChange(change: number, price: number): string {
   const sign = change < 0 ? '−' : '+';
@@ -28,6 +44,12 @@ export const formatRatio = (value: number) => `${value.toFixed(value >= 100 ? 0 
 
 export function formatCompact(value: number): string {
   return new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 2 }).format(value);
+}
+
+export const formatRate = (value: number) => `${value.toFixed(2)}%`;
+
+export function formatRateRange(lower: number, upper: number): string {
+  return lower === upper ? formatRate(upper) : `${lower.toFixed(2)}–${upper.toFixed(2)}%`;
 }
 
 export const formatTrillions = (value: number) => `$${value.toFixed(1)}T`;

@@ -5,7 +5,8 @@ import { fetchGlobalM2 } from '../src/data/m2';
 import { loadRateDecisions, loadReleases } from '../src/data/macro';
 import { fetchCatalyst } from '../src/data/news';
 import { fetchCiks, fetchEarningsReleases, fetchEpsFacts, fetchFilingNews } from '../src/data/sec';
-import { fetchHistory, fetchQuote, fetchTopCrypto, fetchWatchRows, searchSymbols } from '../src/data/yahoo';
+import { fetchEarningsSurprises } from '../src/data/earnings';
+import { fetchHistory, fetchMarketHeader, fetchQuote, fetchTopCrypto, fetchWatchRows, searchSymbols } from '../src/data/yahoo';
 import type { Quote } from '../src/logic/types';
 
 const fixtures = JSON.parse(readFileSync(join(__dirname, '../e2e/fixtures/market.json'), 'utf8')) as {
@@ -41,13 +42,22 @@ it('reads recorded quotes, history, sparks and search', async () => {
   const all = await fetchHistory('AAPL', 'ALL');
   expect(all.points.length).toBeGreaterThan(10);
 
-  const rows = await fetchWatchRows(['AAPL']);
+  const rows = await fetchWatchRows(['NVDA', 'AAPL']);
   expect(rows.AAPL.quote.name).toMatch(/Apple/);
+  expect(rows.NVDA.quote.symbol).toBe('NVDA');
 
   const hits = await searchSymbols('AAPL');
   expect(hits.some((hit) => hit.symbol === 'AAPL')).toBe(true);
   const coins = await fetchTopCrypto();
   expect(coins.some((coin) => coin.symbol === 'BTC-USD')).toBe(true);
+
+  const header = await fetchMarketHeader();
+  expect(header.rows['^GSPC']?.quote.kind).toBe('index');
+  expect(header.rows['EURUSD=X']?.quote.kind).toBe('currency');
+  expect(header.session?.regular.end).toBeGreaterThan(header.session?.regular.start ?? 0);
+
+  const surprises = await fetchEarningsSurprises('AAPL');
+  expect(surprises.some((row) => row.epsActual !== undefined && row.revenueActual !== undefined)).toBe(true);
 });
 
 it('reads recorded SEC filings, releases and news', async () => {

@@ -1,6 +1,5 @@
-import { HttpError, getJson, getText, route } from './http';
-
-const HOST = 'https://query1.finance.yahoo.com';
+import { HttpError, getText } from './http';
+import { clearYahooSession, yahooSummary } from './yahoo-auth';
 
 type YahooNumber = { raw?: number };
 
@@ -17,48 +16,8 @@ export function readForwardPe(payload: QuoteSummary): number | null {
   return typeof raw === 'number' && raw > 0 ? raw : null;
 }
 
-let session: { cookie: string; crumb: string } | null = null;
-
-const cookieFrom = (response: Response) => {
-  const parts =
-    typeof response.headers.getSetCookie === 'function'
-      ? response.headers.getSetCookie()
-      : [response.headers.get('set-cookie') ?? ''];
-  return parts
-    .map((part) => part.split(';')[0].trim())
-    .filter(Boolean)
-    .join('; ');
-};
-
-/** Yahoo issues crumbs to a plain browser agent more reliably than to Expo Go. */
-const YAHOO_HEADERS = { 'User-Agent': 'Mozilla/5.0' };
-
-async function yahooSession(): Promise<{ cookie: string; crumb: string }> {
-  if (session) return session;
-  const cookieResponse = await fetch(route('https://fc.yahoo.com'), { headers: YAHOO_HEADERS });
-  const cookie = cookieFrom(cookieResponse);
-  const crumbResponse = await fetch(route(`${HOST}/v1/test/getcrumb`), {
-    headers: cookie ? { ...YAHOO_HEADERS, Cookie: cookie } : YAHOO_HEADERS,
-  });
-  if (!crumbResponse.ok) throw new HttpError(crumbResponse.status, `${HOST}/v1/test/getcrumb`);
-  const crumb = (await crumbResponse.text()).trim();
-  if (!crumb || /too many requests/i.test(crumb)) throw new HttpError(429, `${HOST}/v1/test/getcrumb`);
-  session = { cookie, crumb };
-  return session;
-}
-
 async function requestSummary(symbol: string, retry: boolean): Promise<QuoteSummary> {
-  const { cookie, crumb } = await yahooSession();
-  const url = `${HOST}/v10/finance/quoteSummary/${encodeURIComponent(symbol)}?modules=defaultKeyStatistics&crumb=${encodeURIComponent(crumb)}`;
-  try {
-    return await getJson<QuoteSummary>(url, cookie ? { ...YAHOO_HEADERS, Cookie: cookie } : YAHOO_HEADERS);
-  } catch (error) {
-    if (retry && error instanceof HttpError && (error.status === 401 || error.status === 404)) {
-      session = null;
-      if (error.status === 401) return requestSummary(symbol, false);
-    }
-    throw error;
-  }
+  return yahooSummary<QuoteSummary>(symbol, 'defaultKeyStatistics', retry);
 }
 
 /** StockAnalysis publishes the current Forward PE on the quote page, with no key. */
@@ -76,7 +35,7 @@ async function yahooForwardPe(symbol: string): Promise<number | null> {
     if (error instanceof HttpError && error.status === 404) return null;
     if (error instanceof HttpError && error.status === 429) {
       await new Promise((resolve) => setTimeout(resolve, 800));
-      session = null;
+      clearYahooSession();
       try {
         return readForwardPe(await requestSummary(symbol, false));
       } catch {

@@ -1,4 +1,4 @@
-export type AssetKind = 'stock' | 'etf' | 'crypto' | 'commodity';
+export type AssetKind = 'stock' | 'etf' | 'crypto' | 'commodity' | 'index' | 'currency';
 
 export const TIMEFRAMES = ['1D', '1W', '1M', '3M', 'YTD', '1Y', '5Y', 'ALL'] as const;
 export type Timeframe = (typeof TIMEFRAMES)[number];

@@ -6,7 +6,10 @@ import {
   formatPercent,
   formatPrice,
   formatQuarter,
+  formatQuote,
+  formatRateRange,
   formatRatio,
+  formatRevenue,
   formatTime,
   newYorkDay,
   newYorkTime,
@@ -71,6 +74,16 @@ describe('prices', () => {
     expect(formatRatio(100)).toBe('100x');
     expect(formatRatio(32.69)).toBe('32.7x');
     expect(formatPrice(0)).toBe('$0.00');
+  });
+
+  it('formats indexes, yields, FX and revenue without forcing a stock price', () => {
+    expect(formatQuote('index', 7430.93)).toBe('7,430.93');
+    expect(formatQuote('index', 5.028)).toBe('5.028');
+    expect(formatQuote('currency', 1.0704)).toBe('1.0704');
+    expect(formatQuote('stock', 345.67)).toBe('$345.67');
+    expect(formatRateRange(3.5, 3.75)).toBe('3.50–3.75%');
+    expect(formatRateRange(4, 4)).toBe('4.00%');
+    expect(formatRevenue(114_477_000_000)).toBe('$114.48B');
   });
 
   it('reads a New York morning in both standard and daylight time', () => {

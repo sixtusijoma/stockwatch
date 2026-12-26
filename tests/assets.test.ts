@@ -4,7 +4,8 @@ import { searchCommodities } from '../src/data/yahoo';
 
 it('maps Yahoo instrument types and display names', () => {
   expect(kindOf('EQUITY')).toBe('stock');
-  expect(kindOf('INDEX')).toBeUndefined();
+  expect(kindOf('INDEX')).toBe('index');
+  expect(kindOf('CURRENCY')).toBe('currency');
   expect(displaySymbol('BTC-USD')).toBe('BTC');
   expect(displaySymbol('GC=F')).toBe('GC');
   expect(displaySymbol('AAPL')).toBe('AAPL');

@@ -30,6 +30,8 @@ const NO_EARNINGS: Partial<Record<AssetKind, { title: string; reason: string }>>
     title: 'No P/E history for ETFs',
     reason: 'Funds don’t report earnings per share, and no free source publishes a history of it.',
   },
+  index: { title: 'No P/E for indexes', reason: 'An index has no earnings of its own to compare the price with.' },
+  currency: { title: 'No P/E for currencies', reason: 'A currency pair has no earnings to compare the price with.' },
 };
 
 const NO_FILED_EPS = {

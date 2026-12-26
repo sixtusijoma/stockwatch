@@ -46,7 +46,7 @@ describe('price mode', () => {
 });
 
 describe('P/E mode', () => {
-  it.each(['crypto', 'commodity', 'etf'] as const)('is unavailable for %s at once', (kind) => {
+  it.each(['crypto', 'commodity', 'etf', 'index', 'currency'] as const)('is unavailable for %s at once', (kind) => {
     expect(chartView('pe', kind, pending, pending).kind).toBe('unavailable');
   });
 

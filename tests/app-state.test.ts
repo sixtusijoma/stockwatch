@@ -61,6 +61,10 @@ describe('watchlists', () => {
     expect(symbols({ type: 'moveSymbol', id: 'a', symbol: 'X', by: -1 })).toEqual(['X', 'Y', 'Z']);
     expect(symbols({ type: 'moveSymbol', id: 'a', symbol: 'Z', by: 1 })).toEqual(['X', 'Y', 'Z']);
     expect(symbols({ type: 'moveSymbol', id: 'a', symbol: 'Q', by: 1 })).toEqual(['X', 'Y', 'Z']);
+    expect(symbols({ type: 'moveSymbolTo', id: 'a', symbol: 'X', to: 2 })).toEqual(['Y', 'Z', 'X']);
+    expect(symbols({ type: 'moveSymbolTo', id: 'a', symbol: 'Z', to: 0 })).toEqual(['Z', 'X', 'Y']);
+    expect(symbols({ type: 'moveSymbolTo', id: 'a', symbol: 'Y', to: 1 })).toEqual(['X', 'Y', 'Z']);
+    expect(symbols({ type: 'moveSymbolTo', id: 'a', symbol: 'Q', to: 0 })).toEqual(['X', 'Y', 'Z']);
   });
 
   it('refuses to delete the last list', () => {

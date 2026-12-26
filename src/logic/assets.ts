@@ -26,7 +26,28 @@ const INSTRUMENT_KINDS: Record<string, AssetKind> = {
   ETF: 'etf',
   CRYPTOCURRENCY: 'crypto',
   FUTURE: 'commodity',
+  INDEX: 'index',
+  CURRENCY: 'currency',
 };
+
+/** Default Yahoo Finance header strip, in the order that app shows them. */
+export const MARKET_HEADER = [
+  { symbol: '^GSPC', name: 'S&P 500' },
+  { symbol: '^DJI', name: 'Dow 30' },
+  { symbol: '^IXIC', name: 'Nasdaq' },
+  { symbol: '^RUT', name: 'Russell 2000' },
+  { symbol: 'CL=F', name: 'Crude Oil' },
+  { symbol: 'GC=F', name: 'Gold' },
+  { symbol: 'SI=F', name: 'Silver' },
+  { symbol: '^TNX', name: '10-Yr Bond' },
+  { symbol: '^VIX', name: 'VIX' },
+  { symbol: 'BTC-USD', name: 'Bitcoin' },
+  { symbol: 'EURUSD=X', name: 'EUR/USD' },
+] as const;
+
+export const MARKET_HEADER_SYMBOLS = MARKET_HEADER.map(({ symbol }) => symbol);
+
+const HEADER_NAMES: Record<string, string> = Object.fromEntries(MARKET_HEADER.map(({ symbol, name }) => [symbol, name]));
 
 export const kindOf = (instrumentType: string): AssetKind | undefined => INSTRUMENT_KINDS[instrumentType];
 
@@ -35,6 +56,8 @@ export const KIND_LABELS: Record<AssetKind, string> = {
   etf: 'ETF',
   crypto: 'Crypto',
   commodity: 'Commodity',
+  index: 'Index',
+  currency: 'Currency',
 };
 
 /** Ticker as people read it: `BTC`, not Yahoo's `BTC-USD` or `TAO22974-USD`. */
@@ -45,7 +68,7 @@ export function displaySymbol(symbol: string): string {
 }
 
 export const displayName = (symbol: string, yahooName: string) =>
-  COMMODITIES[symbol]?.name ?? yahooName.replace(/ USD$/, '');
+  HEADER_NAMES[symbol] ?? COMMODITIES[symbol]?.name ?? yahooName.replace(/ USD$/, '');
 
 /** Names headlines use where they differ from the legal name. */
 const NEWS_NAMES: Record<string, string[]> = {

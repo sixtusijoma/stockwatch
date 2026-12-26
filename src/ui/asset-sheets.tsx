@@ -110,18 +110,23 @@ type MarkerSheetProps = { markers: PlacedMarker[]; index: number; onSelect: (id:
 export function MarkerSheet({ markers, index, onSelect, onClose }: MarkerSheetProps) {
   const colors = useColors();
   const { category, event } = markers[index];
-  const { title, released, figures, note, link } = describeEvent(event);
+  const { title, caption, released, figures, note, link } = describeEvent(event);
   return (
     <Sheet title={title} onClose={onClose}>
       <View style={styles.released}>
         <View style={[styles.dot, { backgroundColor: EVENT_COLORS[category] }]} />
         <AppText color="muted">{released}</AppText>
       </View>
+      {caption !== title && (
+        <AppText size={15} weight="medium" style={styles.caption}>
+          {caption}
+        </AppText>
+      )}
       {figures.length > 0 && (
         <View style={styles.figures}>
           {figures.map(({ value, label }) => (
-            <View key={label} style={styles.grow}>
-              <AppText size={24} weight="bold">
+            <View key={label} style={styles.figure}>
+              <AppText size={22} weight="bold">
                 {value}
               </AppText>
               <AppText size={13} color="muted">
@@ -204,7 +209,9 @@ const styles = StyleSheet.create({
   footnote: { paddingTop: 12, lineHeight: 19 },
   released: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   dot: { width: 9, height: 9, borderRadius: 5 },
-  figures: { flexDirection: 'row', gap: 16, paddingTop: 20 },
+  figures: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 16, rowGap: 16, paddingTop: 20 },
+  figure: { width: '46%', flexGrow: 1, gap: 2 },
   link: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingTop: 16 },
+  caption: { paddingTop: 10 },
   stepper: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 16, marginHorizontal: -8 },
 });

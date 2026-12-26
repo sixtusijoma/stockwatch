@@ -14,7 +14,7 @@ const PERIODS: Record<Exclude<Timeframe, '1D'>, string> = {
 /** Names the span a change covers. "Today" is only for a session that traded today. */
 export function periodLabel(timeframe: Timeframe, { kind, at }: Pick<Quote, 'kind' | 'at'>, now = Date.now()): string {
   if (timeframe !== '1D') return PERIODS[timeframe];
-  if (kind === 'crypto') return 'Past 24 hours';
+  if (kind === 'crypto' || kind === 'currency') return 'Past 24 hours';
   const day = newYorkDay(at);
   return day === newYorkDay(now) ? 'Today' : `On ${formatDay(day)}`;
 }

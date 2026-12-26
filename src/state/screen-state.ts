@@ -60,3 +60,67 @@ export type DeleteAction = 'ask' | 'keep';
 
 export const deleteReducer = (_step: DeleteStep, action: DeleteAction): DeleteStep =>
   action === 'ask' ? 'confirming' : 'idle';
+
+export const ROW_HEIGHT = 68;
+export const REMOVE_WIDTH = 76;
+
+/** Idle, a row slid open, or a row lifted for reordering. */
+export type RowTouch =
+  | { kind: 'idle' }
+  | { kind: 'revealed'; symbol: string }
+  | { kind: 'dragging'; symbol: string; from: number; over: number; y: number };
+
+export type RowTouchAction =
+  | { type: 'reveal'; symbol: string }
+  | { type: 'close' }
+  | { type: 'lift'; symbol: string; index: number }
+  | { type: 'drag'; y: number; count: number }
+  | { type: 'drop' }
+  | { type: 'remove'; symbol: string };
+
+export const IDLE_ROW: RowTouch = { kind: 'idle' };
+
+export function rowTouchReducer(state: RowTouch, action: RowTouchAction): RowTouch {
+  switch (action.type) {
+    case 'reveal':
+      return state.kind === 'dragging' ? state : { kind: 'revealed', symbol: action.symbol };
+    case 'close':
+      return state.kind === 'revealed' ? IDLE_ROW : state;
+    case 'lift':
+      return { kind: 'dragging', symbol: action.symbol, from: action.index, over: action.index, y: 0 };
+    case 'drag':
+      return state.kind === 'dragging'
+        ? { ...state, y: action.y, over: dragTarget(state.from, action.y, action.count) }
+        : state;
+    case 'drop':
+      return IDLE_ROW;
+    case 'remove':
+      return state.kind === 'revealed' && state.symbol === action.symbol ? IDLE_ROW : state;
+  }
+}
+
+export const dragTarget = (from: number, translationY: number, count: number) =>
+  Math.max(0, Math.min(count - 1, from + Math.round(translationY / ROW_HEIGHT)));
+
+/** Reserved caption under the price, so scrubbing onto an event never moves the chart. */
+export type EventCaption = { kind: 'none' } | { kind: 'slot' } | { kind: 'event'; id: string };
+
+export type EventCaptionAction =
+  | { type: 'markers'; count: number }
+  | { type: 'scrub'; markerId: string | null }
+  | { type: 'release' };
+
+export const NO_CAPTION: EventCaption = { kind: 'none' };
+
+export function eventCaptionReducer(state: EventCaption, action: EventCaptionAction): EventCaption {
+  switch (action.type) {
+    case 'markers':
+      if (action.count === 0) return NO_CAPTION;
+      return state.kind === 'event' ? state : { kind: 'slot' };
+    case 'scrub':
+      if (state.kind === 'none') return state;
+      return action.markerId ? { kind: 'event', id: action.markerId } : { kind: 'slot' };
+    case 'release':
+      return state.kind === 'none' ? state : { kind: 'slot' };
+  }
+}

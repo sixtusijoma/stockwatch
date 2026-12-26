@@ -42,6 +42,9 @@ function googleQuery({ kind, symbol }: Quote, names: string[], since: number): s
       return `"${names[0]}" crypto ${after}`;
     case 'commodity':
       return `${names[0]} prices ${after}`;
+    case 'index':
+    case 'currency':
+      return `"${names[0]}" ${after}`;
   }
 }
 

@@ -1,13 +1,13 @@
-import { useReducer } from 'react';
+import { useEffect, useReducer } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import type { ChartView } from '../logic/chart-view';
 import type { ChartScale } from '../logic/chart-scale';
-import { formatChange, formatPercent, formatPrice, formatRatio, formatTrillions } from '../logic/format';
+import { formatChange, formatPercent, formatQuote, formatRatio, formatTrillions } from '../logic/format';
 import { m2At } from '../logic/m2';
 import { nearestMarker, type PlacedMarker } from '../logic/markers';
 import { periodLabel, pointLabel } from '../logic/period';
 import type { Point, Quote, Timeframe } from '../logic/types';
-import { NOT_SCRUBBING, scrubReducer, type Scrub } from '../state/screen-state';
+import { eventCaptionReducer, NO_CAPTION, NOT_SCRUBBING, scrubReducer, type Scrub } from '../state/screen-state';
 import { Button, Loading, Notice } from './controls';
 import { describeEvent } from './event-text';
 import { CHART_HEIGHT, PriceChart } from './price-chart';
@@ -22,6 +22,7 @@ type Props = {
   view: Exclude<ChartView, { kind: 'ready' }> | ReadyChart;
   m2: Point[] | null;
   markers: PlacedMarker[];
+  reserveCaption: boolean;
   selectedId: string | null;
   width: number;
   onRetry: (download: 'price' | 'earnings') => void;
@@ -37,6 +38,7 @@ export function ChartPanel({
   view,
   m2,
   markers,
+  reserveCaption,
   selectedId,
   width,
   onRetry,
@@ -45,7 +47,8 @@ export function ChartPanel({
   if (view.kind !== 'ready') {
     return (
       <View>
-        <Headline value={formatPrice(quote.price)} caption=" " />
+        <Headline value={formatQuote(quote.kind, quote.price)} caption=" " />
+        {reserveCaption && <View style={styles.scrubEvent} />}
         <View style={styles.placeholder}>
           {view.kind === 'loading' && <Loading />}
           {view.kind === 'unavailable' && <Notice title={view.title} detail={view.reason} />}
@@ -66,6 +69,7 @@ export function ChartPanel({
       timeframe={timeframe}
       m2={m2}
       markers={markers}
+      reserveCaption={reserveCaption}
       selectedId={selectedId}
       width={width}
       onRetry={onRetry}
@@ -83,21 +87,29 @@ function ReadyPanel({
   view,
   m2,
   markers,
+  reserveCaption,
   selectedId,
   width,
   onRetry,
   onSelectMarker,
 }: ReadyProps) {
   const [scrub, dispatchScrub] = useReducer(scrubReducer, NOT_SCRUBBING);
+  const [caption, dispatchCaption] = useReducer(eventCaptionReducer, NO_CAPTION);
   const scrubMarker =
     scrub.kind === 'scrubbing' ? nearestMarker(markers, scrub.x, SCRUB_EVENT_REACH) : undefined;
   const highlightId = selectedId ?? scrubMarker?.id ?? null;
-  const inspected = markers.find((marker) => marker.id === highlightId);
+  const captionMarker = caption.kind === 'event' ? markers.find((marker) => marker.id === caption.id) : undefined;
+
+  useEffect(() => {
+    dispatchCaption({ type: 'markers', count: reserveCaption ? Math.max(markers.length, 1) : 0 });
+  }, [markers.length, reserveCaption]);
 
   return (
     <View>
       <ScrubbedHeadline view={view} quote={quote} timeframe={timeframe} m2={m2} scrub={scrub} />
-      {inspected && scrub.kind === 'scrubbing' && <ScrubEvent marker={inspected} />}
+      {(reserveCaption || caption.kind !== 'none') && (
+        <ScrubEvent marker={scrub.kind === 'scrubbing' ? captionMarker : undefined} />
+      )}
       <PriceChart
         points={view.points}
         scale={view.scale}
@@ -108,7 +120,11 @@ function ReadyPanel({
         markers={markers}
         highlightId={highlightId}
         scrub={scrub}
-        onScrub={dispatchScrub}
+        onScrub={(action) => {
+          dispatchScrub(action);
+          if (action.type === 'release') dispatchCaption({ type: 'release' });
+          else dispatchCaption({ type: 'scrub', markerId: nearestMarker(markers, action.x, SCRUB_EVENT_REACH)?.id ?? null });
+        }}
         onSelectMarker={onSelectMarker}
         width={width}
       />
@@ -147,7 +163,7 @@ function ScrubbedHeadline({ view, quote, timeframe, m2, scrub }: HeadlineProps) 
 
   return mode === 'price' ? (
     <Headline
-      value={formatPrice(value)}
+      value={formatQuote(quote.kind, value)}
       delta={{ text: `${formatChange(change, value)} (${percent})`, isUp: change >= 0 }}
       caption={suffix}
     />
@@ -156,14 +172,18 @@ function ScrubbedHeadline({ view, quote, timeframe, m2, scrub }: HeadlineProps) 
   );
 }
 
-function ScrubEvent({ marker }: { marker: PlacedMarker }) {
-  const { title, released } = describeEvent(marker.event);
+function ScrubEvent({ marker }: { marker?: PlacedMarker }) {
+  const details = marker ? describeEvent(marker.event) : null;
   return (
-    <View style={styles.scrubEvent}>
-      <View style={[styles.eventDot, { backgroundColor: EVENT_COLORS[marker.category] }]} />
-      <AppText size={13} color="muted" numberOfLines={1}>
-        {title} · {released}
-      </AppText>
+    <View style={styles.scrubEvent} accessibilityLabel={details ? details.caption : 'Event details'}>
+      {marker && details && (
+        <>
+          <View style={[styles.eventDot, { backgroundColor: EVENT_COLORS[marker.category] }]} />
+          <AppText size={13} color="muted" numberOfLines={1}>
+            {details.caption}
+          </AppText>
+        </>
+      )}
     </View>
   );
 }
@@ -195,6 +215,6 @@ const styles = StyleSheet.create({
   headline: { paddingHorizontal: GUTTER, paddingBottom: 14, gap: 2 },
   placeholder: { height: CHART_HEIGHT },
   stale: { paddingHorizontal: GUTTER, paddingTop: 6 },
-  scrubEvent: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: GUTTER, paddingBottom: 8 },
+  scrubEvent: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: GUTTER, height: 22 },
   eventDot: { width: 7, height: 7, borderRadius: 4 },
 });

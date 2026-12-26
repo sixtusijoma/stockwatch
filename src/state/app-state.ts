@@ -27,6 +27,7 @@ export type SavedAction =
   | { type: 'selectList'; id: string }
   | { type: 'toggleSymbol'; id: string; symbol: string }
   | { type: 'moveSymbol'; id: string; symbol: string; by: 1 | -1 }
+  | { type: 'moveSymbolTo'; id: string; symbol: string; to: number }
   | { type: 'setMode'; mode: ChartMode }
   | { type: 'setTimeframe'; timeframe: Timeframe }
   | { type: 'toggleM2' }
@@ -88,6 +89,8 @@ function savedReducer(saved: Saved, action: SavedAction): Saved {
       return updateList(action.id, (list) => ({ ...list, symbols: toggle(list.symbols, action.symbol) }));
     case 'moveSymbol':
       return updateList(action.id, (list) => ({ ...list, symbols: move(list.symbols, action.symbol, action.by) }));
+    case 'moveSymbolTo':
+      return updateList(action.id, (list) => ({ ...list, symbols: moveTo(list.symbols, action.symbol, action.to) }));
     case 'setMode':
       return updateChart({ mode: action.mode });
     case 'setTimeframe':
@@ -107,4 +110,12 @@ function move(symbols: string[], symbol: string, by: 1 | -1): string[] {
   const to = from + by;
   if (from === -1 || to < 0 || to >= symbols.length) return symbols;
   return symbols.with(from, symbols[to]).with(to, symbol);
+}
+
+function moveTo(symbols: string[], symbol: string, to: number): string[] {
+  const from = symbols.indexOf(symbol);
+  if (from === -1 || to < 0 || to >= symbols.length || from === to) return symbols;
+  const next = symbols.filter((entry) => entry !== symbol);
+  next.splice(to, 0, symbol);
+  return next;
 }

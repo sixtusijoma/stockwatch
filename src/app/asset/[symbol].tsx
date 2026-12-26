@@ -16,7 +16,7 @@ import { endAtLastTrade, isIntraday, type PriceChart } from '../../data/yahoo';
 import { displaySymbol, KIND_LABELS } from '../../logic/assets';
 import { buildScale } from '../../logic/chart-scale';
 import { chartView, type ChartMode } from '../../logic/chart-view';
-import { formatCompact, formatDateTime, formatPrice, formatRatio } from '../../logic/format';
+import { formatCompact, formatDateTime, formatQuote, formatRatio } from '../../logic/format';
 import { m2Overlay, type M2Overlay } from '../../logic/m2';
 import { categoriesFor, placeMarkers, type PlacedMarker } from '../../logic/markers';
 import { peSeries } from '../../logic/pe';
@@ -161,6 +161,7 @@ function Asset({ quote, day, quoteStale, refetchQuote, sheet, dispatchSheet }: A
           view={chart}
           m2={overlay?.kind === 'ready' ? overlay.points : null}
           markers={markers}
+          reserveCaption={shown.length > 0}
           selectedId={sheet.kind === 'marker' ? sheet.id : null}
           width={width}
           onRetry={(download) => {
@@ -298,8 +299,8 @@ function TimeframeTab({ label, selected, onPress }: { label: string; selected: b
   );
 }
 
-const range = (low?: number, high?: number) =>
-  low === undefined || high === undefined ? 'n/a' : `${formatPrice(low)} – ${formatPrice(high)}`;
+const range = (low: number | undefined, high: number | undefined, kind: Quote['kind']) =>
+  low === undefined || high === undefined ? 'n/a' : `${formatQuote(kind, low)} – ${formatQuote(kind, high)}`;
 
 function Stats({
   quote,
@@ -317,8 +318,8 @@ function Stats({
   const forwardRatio =
     forward.data !== undefined ? (forward.data ? formatRatio(forward.data) : 'n/a') : forward.status === 'error' ? 'n/a' : '…';
   const rows = [
-    ['Day range', range(quote.dayLow, quote.dayHigh)],
-    ['52-week range', range(quote.yearLow, quote.yearHigh)],
+    ['Day range', range(quote.dayLow, quote.dayHigh, kind)],
+    ['52-week range', range(quote.yearLow, quote.yearHigh, kind)],
     ['Volume', volume ? formatCompact(volume) : 'n/a'],
     ...(kind === 'stock'
       ? [
@@ -326,7 +327,7 @@ function Stats({
           ['P/E, forward', forwardRatio],
         ]
       : []),
-    ['Type', kind === 'crypto' ? KIND_LABELS[kind] : `${KIND_LABELS[kind]} · ${quote.exchange}`],
+    ['Type', kind === 'crypto' || kind === 'index' || kind === 'currency' ? KIND_LABELS[kind] : `${KIND_LABELS[kind]} · ${quote.exchange}`],
     [quote.isOpen ? 'Last trade' : 'Market closed, last trade', formatDateTime(at)],
   ];
   return (
@@ -356,6 +357,8 @@ const SOURCES = {
   etf: 'Prices from Yahoo Finance, which can lag the exchange by up to 15 minutes.',
   crypto: 'Prices from Yahoo Finance.',
   commodity: 'Front-month futures from Yahoo Finance, which can lag the exchange by 10 minutes or more.',
+  index: 'Index levels from Yahoo Finance, which can lag the exchange by up to 15 minutes.',
+  currency: 'Exchange rates from Yahoo Finance.',
 };
 
 const styles = StyleSheet.create({

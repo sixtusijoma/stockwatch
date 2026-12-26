@@ -4,27 +4,37 @@ import { router } from 'expo-router';
 import { useReducer } from 'react';
 import { FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useWatchRows } from '../data/queries';
-import { displayName, displaySymbol } from '../logic/assets';
-import { formatDateTime, formatPercent, formatPrice } from '../logic/format';
-import { rowView, type RowView, type WatchRow } from '../logic/watch-row';
-import { listSheetReducer } from '../state/screen-state';
+import { useMarketHeader, useWatchRows } from '../data/queries';
+import { rowView } from '../logic/watch-row';
+import { IDLE_ROW, listSheetReducer, rowTouchReducer } from '../state/screen-state';
 import { useSaved } from '../state/store';
 import { Button, IconButton, Notice } from '../ui/controls';
+import { MarketHeader } from '../ui/market-header';
 import { NewListForm } from '../ui/new-list-form';
 import { Screen } from '../ui/screen';
 import { Sheet } from '../ui/sheet';
-import { Sparkline } from '../ui/sparkline';
 import { AppText } from '../ui/text';
 import { GUTTER, useColors } from '../ui/theme';
+import { WatchRowItem } from '../ui/watch-row';
 
 export default function WatchlistScreen() {
   const colors = useColors();
   const { bottom } = useSafeAreaInsets();
-  const { activeList } = useSaved();
+  const { activeList, dispatch } = useSaved();
   const [sheet, dispatchSheet] = useReducer(listSheetReducer, 'none');
+  const [touch, dispatchTouch] = useReducer(rowTouchReducer, IDLE_ROW);
   const rows = useWatchRows(activeList.symbols);
-  const pull = useMutation({ mutationFn: () => rows.refetch() });
+  const header = useMarketHeader();
+  const pull = useMutation({
+    mutationFn: () => Promise.all([rows.refetch(), header.refetch()]),
+  });
+
+  const drop = () => {
+    if (touch.kind === 'dragging' && touch.from !== touch.over) {
+      dispatch({ type: 'moveSymbolTo', id: activeList.id, symbol: touch.symbol, to: touch.over });
+    }
+    dispatchTouch({ type: 'drop' });
+  };
 
   return (
     <Screen>
@@ -50,34 +60,53 @@ export default function WatchlistScreen() {
       <FlatList
         data={activeList.symbols}
         keyExtractor={(symbol) => symbol}
+        scrollEnabled={touch.kind !== 'dragging'}
+        extraData={touch}
         contentContainerStyle={{ flexGrow: 1, paddingBottom: bottom + 24 }}
         refreshControl={
           <RefreshControl refreshing={pull.isPending} onRefresh={() => pull.mutate()} tintColor={colors.muted} />
         }
         ListHeaderComponent={
-          rows.isError ? (
-            <View style={styles.banner}>
-              <AppText color="muted" size={14} style={styles.grow}>
-                {rows.data
-                  ? 'Couldn’t refresh. These are the last prices received.'
-                  : 'Prices didn’t load. Check your connection.'}
-              </AppText>
-              <Pressable accessibilityRole="button" onPress={() => void rows.refetch()}>
-                <AppText weight="semibold" size={14}>
-                  Try again
+          <View>
+            <MarketHeader rows={header.data?.rows} session={header.data?.session} />
+            {rows.isError ? (
+              <View style={styles.banner}>
+                <AppText color="muted" size={14} style={styles.grow}>
+                  {rows.data
+                    ? 'Couldn’t refresh. These are the last prices received.'
+                    : 'Prices didn’t load. Check your connection.'}
                 </AppText>
-              </Pressable>
-            </View>
-          ) : rows.data ? (
-            <MarketStatus rows={activeList.symbols.flatMap((symbol) => rows.data[symbol] ?? [])} />
-          ) : undefined
+                <Pressable accessibilityRole="button" onPress={() => void rows.refetch()}>
+                  <AppText weight="semibold" size={14}>
+                    Try again
+                  </AppText>
+                </Pressable>
+              </View>
+            ) : null}
+          </View>
         }
         ListEmptyComponent={
           <Notice title="Nothing here yet" detail="Search for a stock, ETF, coin or commodity to follow.">
             <Button label="Add symbols" onPress={() => router.push('/search')} />
           </Notice>
         }
-        renderItem={({ item }) => <Row symbol={item} view={rowView(item, rows)} />}
+        renderItem={({ item, index }) => (
+          <WatchRowItem
+            symbol={item}
+            index={index}
+            view={rowView(item, rows)}
+            touch={touch}
+            onReveal={(symbol) => dispatchTouch({ type: 'reveal', symbol })}
+            onClose={() => dispatchTouch({ type: 'close' })}
+            onLift={(symbol, at) => dispatchTouch({ type: 'lift', symbol, index: at })}
+            onDrag={(translationY) => dispatchTouch({ type: 'drag', y: translationY, count: activeList.symbols.length })}
+            onDrop={drop}
+            onRemove={(symbol) => {
+              dispatch({ type: 'toggleSymbol', id: activeList.id, symbol });
+              dispatchTouch({ type: 'remove', symbol });
+            }}
+          />
+        )}
       />
 
       {sheet === 'lists' && <ListsSheet onClose={() => dispatchSheet('close')} onNew={() => dispatchSheet('startNewList')} />}
@@ -87,57 +116,6 @@ export default function WatchlistScreen() {
         </Sheet>
       )}
     </Screen>
-  );
-}
-
-/** Says when the exchange-listed prices are from, since coins keep trading after markets close. */
-function MarketStatus({ rows }: { rows: WatchRow[] }) {
-  const listed = rows.filter(({ quote }) => quote.kind === 'stock' || quote.kind === 'etf');
-  if (listed.length === 0) return null;
-  const isOpen = listed.some(({ quote }) => quote.isOpen);
-  const latest = Math.max(...listed.map(({ quote }) => quote.at));
-  return (
-    <AppText size={13} color="muted" style={styles.status}>
-      {isOpen ? 'US markets open' : `US markets closed · prices from ${formatDateTime(latest)}`}
-    </AppText>
-  );
-}
-
-function Row({ symbol, view }: { symbol: string; view: RowView }) {
-  const colors = useColors();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={() => router.push({ pathname: '/asset/[symbol]', params: { symbol } })}
-      style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.fill }]}>
-      <View style={styles.grow}>
-        <AppText size={16} weight="semibold">
-          {displaySymbol(symbol)}
-        </AppText>
-        <AppText size={13} color="muted" numberOfLines={1}>
-          {view.kind === 'ready' ? view.row.quote.name : displayName(symbol, view.kind === 'missing' ? 'No data from Yahoo' : ' ')}
-        </AppText>
-      </View>
-      {view.kind === 'ready' ? <RowPrice {...view.row} /> : <AppText color="muted">—</AppText>}
-    </Pressable>
-  );
-}
-
-function RowPrice({ quote, points }: WatchRow) {
-  const colors = useColors();
-  const color = quote.change < 0 ? colors.down : colors.up;
-  return (
-    <>
-      <Sparkline points={points} baseline={quote.price - quote.change} color={color} />
-      <View style={styles.price}>
-        <AppText size={16} weight="medium">
-          {formatPrice(quote.price)}
-        </AppText>
-        <AppText size={13} weight="medium" style={{ color }}>
-          {formatPercent(quote.changePct)}
-        </AppText>
-      </View>
-    </>
   );
 }
 
@@ -178,11 +156,8 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', paddingLeft: GUTTER, paddingRight: 12, paddingVertical: 6 },
   title: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 },
   titleText: { flexShrink: 1 },
-  status: { paddingHorizontal: GUTTER, paddingBottom: 10 },
   banner: { flexDirection: 'row', gap: 12, paddingHorizontal: GUTTER, paddingVertical: 10 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingHorizontal: GUTTER, height: 68 },
   grow: { flex: 1, gap: 2 },
-  price: { minWidth: 92, alignItems: 'flex-end', gap: 2 },
   listRow: { flexDirection: 'row', alignItems: 'center', height: 60 },
   newList: { paddingTop: 12 },
 });

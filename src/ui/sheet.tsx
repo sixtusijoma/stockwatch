@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn, FadeOut, SlideInDown, SlideOutDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -14,12 +14,26 @@ type Props = { title: string; onClose: () => void; children: ReactNode };
 export function Sheet({ title, onClose, children }: Props) {
   const colors = useColors();
   const { bottom } = useSafeAreaInsets();
+  const fromScrim = useRef(false);
+  const scrimReady = useRef(false);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      scrimReady.current = true;
+    }, 400);
+    return () => clearTimeout(timer);
+  }, []);
   return (
     <View style={styles.overlay} accessibilityViewIsModal>
       <Animated.View entering={FadeIn.duration(180)} exiting={FadeOut.duration(180)} style={StyleSheet.absoluteFill}>
         <Pressable
           accessibilityLabel="Dismiss"
-          onPress={onClose}
+          onPressIn={() => {
+            fromScrim.current = true;
+          }}
+          onPress={() => {
+            if (fromScrim.current && scrimReady.current) onClose();
+            fromScrim.current = false;
+          }}
           style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim }]}
         />
       </Animated.View>
@@ -27,6 +41,7 @@ export function Sheet({ title, onClose, children }: Props) {
         <Animated.View
           entering={SlideInDown.duration(SHEET_OPEN_MS)}
           exiting={SlideOutDown.duration(200)}
+          onStartShouldSetResponder={() => true}
           style={[styles.panel, { backgroundColor: colors.raised, paddingBottom: bottom + 16 }]}>
           <View style={styles.header}>
             <AppText size={20} weight="bold" style={styles.title}>

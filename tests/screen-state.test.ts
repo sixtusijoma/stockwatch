@@ -2,11 +2,18 @@ import { describe, expect, it } from 'vitest';
 import {
   assetSheetReducer,
   deleteReducer,
+  dragTarget,
+  eventCaptionReducer,
+  IDLE_ROW,
   listSheetReducer,
+  NO_CAPTION,
   NO_SHEET,
   NOT_SCRUBBING,
+  rowTouchReducer,
   scrubReducer,
   type AssetSheet,
+  type EventCaption,
+  type RowTouch,
   type Scrub,
 } from '../src/state/screen-state';
 
@@ -79,4 +86,48 @@ it('asks before deleting a list, and can back out', () => {
   expect(deleteReducer('confirming', 'keep')).toBe('idle');
   expect(deleteReducer('confirming', 'ask')).toBe('confirming');
   expect(deleteReducer('idle', 'keep')).toBe('idle');
+});
+
+describe('watchlist row gestures', () => {
+  const lifted: RowTouch = { kind: 'dragging', symbol: 'AAPL', from: 0, over: 0, y: 0 };
+
+  it('reveals one remove action, and a lift cancels it by taking over', () => {
+    expect(rowTouchReducer(IDLE_ROW, { type: 'reveal', symbol: 'AAPL' })).toEqual({ kind: 'revealed', symbol: 'AAPL' });
+    expect(rowTouchReducer({ kind: 'revealed', symbol: 'AAPL' }, { type: 'close' })).toEqual(IDLE_ROW);
+    expect(rowTouchReducer({ kind: 'revealed', symbol: 'AAPL' }, { type: 'remove', symbol: 'AAPL' })).toEqual(IDLE_ROW);
+    expect(rowTouchReducer(lifted, { type: 'reveal', symbol: 'NVDA' })).toBe(lifted);
+  });
+
+  it('tracks the drop target while dragging and ignores a drag with nothing lifted', () => {
+    expect(rowTouchReducer(IDLE_ROW, { type: 'lift', symbol: 'AAPL', index: 0 })).toEqual(lifted);
+    expect(rowTouchReducer(lifted, { type: 'drag', y: 80, count: 4 })).toEqual({
+      kind: 'dragging',
+      symbol: 'AAPL',
+      from: 0,
+      over: 1,
+      y: 80,
+    });
+    expect(rowTouchReducer(IDLE_ROW, { type: 'drag', y: 80, count: 4 })).toBe(IDLE_ROW);
+    expect(rowTouchReducer(lifted, { type: 'drop' })).toEqual(IDLE_ROW);
+    expect(dragTarget(1, -80, 4)).toBe(0);
+    expect(dragTarget(0, 400, 3)).toBe(2);
+  });
+});
+
+describe('event caption slot', () => {
+  const slot: EventCaption = { kind: 'slot' };
+
+  it('reserves a slot once events are on the chart, then names the event under the finger', () => {
+    expect(eventCaptionReducer(NO_CAPTION, { type: 'markers', count: 2 })).toEqual(slot);
+    expect(eventCaptionReducer(slot, { type: 'scrub', markerId: 'fomc-1' })).toEqual({ kind: 'event', id: 'fomc-1' });
+    expect(eventCaptionReducer({ kind: 'event', id: 'fomc-1' }, { type: 'scrub', markerId: null })).toEqual(slot);
+    expect(eventCaptionReducer({ kind: 'event', id: 'fomc-1' }, { type: 'release' })).toEqual(slot);
+  });
+
+  it('drops the slot when the chart has no events, and ignores scrubbing then', () => {
+    expect(eventCaptionReducer(slot, { type: 'markers', count: 0 })).toEqual(NO_CAPTION);
+    expect(eventCaptionReducer(NO_CAPTION, { type: 'scrub', markerId: 'fomc-1' })).toEqual(NO_CAPTION);
+    expect(eventCaptionReducer(NO_CAPTION, { type: 'release' })).toEqual(NO_CAPTION);
+    expect(eventCaptionReducer({ kind: 'event', id: 'a' }, { type: 'markers', count: 3 })).toEqual({ kind: 'event', id: 'a' });
+  });
 });
