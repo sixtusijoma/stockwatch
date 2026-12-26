@@ -474,18 +474,40 @@ test('customizes the market header and keeps it after a reload', async ({ page }
   expect(dow && spx && dow.x < spx.x).toBe(true);
 });
 
+const rgb = (value: string) => value.match(/\d+/g)?.slice(0, 3).map(Number) ?? [];
+
 test('flashes only the digits that changed on a live tick', async ({ page }) => {
   await openApple(page);
   const price = page.locator('[aria-label^="$"]').locator('visible=true').first();
   await expect(price).toBeVisible();
   const before = (await price.textContent()) ?? '';
   const numeric = Number(before.replace(/[^0-9.]/g, ''));
+  const rest = await price.evaluate((node) => getComputedStyle(node).color);
   sendPriceTick(page, { symbol: 'AAPL', price: numeric + 0.15, time: Date.parse(FIXTURES.recordedAt), marketHours: 1 });
-  await expect(page.locator('[data-flash="up"]').locator('visible=true')).toBeVisible();
-  const up = await page.locator('[data-flash="up"]').locator('visible=true').textContent();
+  const upFlash = page.locator('[data-flash="up"]').locator('visible=true');
+  await expect(upFlash).toBeVisible();
+  const up = await upFlash.textContent();
   expect(up && up.length).toBeLessThan(before.length);
+  const upStart = await upFlash.evaluate((node) => getComputedStyle(node).color);
+  expect(upStart).not.toBe(rest);
+  expect(rgb(upStart)[1]).toBeGreaterThan(rgb(upStart)[0]);
+  await page.waitForTimeout(400);
+  await expect(upFlash).toBeVisible();
+  const upMid = await upFlash.evaluate((node) => getComputedStyle(node).color);
+  expect(upMid).not.toBe(upStart);
+  expect(upMid).not.toBe(rest);
   sendPriceTick(page, { symbol: 'AAPL', price: numeric - 0.2, time: Date.parse(FIXTURES.recordedAt) + 1, marketHours: 1 });
-  await expect(page.locator('[data-flash="down"]').locator('visible=true')).toBeVisible();
+  const downFlash = page.locator('[data-flash="down"]').locator('visible=true');
+  await expect(downFlash).toBeVisible();
+  const downStart = await downFlash.evaluate((node) => getComputedStyle(node).color);
+  expect(rgb(downStart)[0]).toBeGreaterThan(rgb(downStart)[1]);
+  await page.waitForTimeout(400);
+  await expect(downFlash).toBeVisible();
+  const downMid = await downFlash.evaluate((node) => getComputedStyle(node).color);
+  expect(downMid).not.toBe(downStart);
+  expect(downMid).not.toBe(rest);
+  await expect(page.locator('[data-flash]').locator('visible=true')).toHaveCount(0, { timeout: 2_000 });
+  expect(await price.evaluate((node) => getComputedStyle(node).color)).toBe(rest);
 });
 
 test('shows pre-market, after hours and overnight on a stock, and not on bitcoin', async ({ page }) => {

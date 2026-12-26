@@ -6,4 +6,5 @@ export function changedDigits(previous: string, next: string): { stable: string;
   return { stable: next.slice(0, index), changed: next.slice(index) };
 }
 
-export const FLASH_MS = 700;
+/** Changed digits flash immediately, then fade back to the regular text color over this duration. */
+export const FLASH_MS = 1000;
