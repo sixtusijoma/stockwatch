@@ -11,6 +11,13 @@ export type GapPoint = { t: number; v: number | null };
 
 export type Split = { date: string; ratio: number };
 
+export type SessionPrint = {
+  price: number;
+  change: number;
+  changePct: number;
+  at: number;
+};
+
 export type Quote = {
   symbol: string;
   name: string;
@@ -28,6 +35,17 @@ export type Quote = {
   yearLow?: number;
   yearHigh?: number;
   volume?: number;
+  marketState?: string;
+  preMarket?: SessionPrint;
+  postMarket?: SessionPrint;
+  overnightMarket?: SessionPrint;
+  extended?: {
+    session: 'pre' | 'post' | 'overnight';
+    price: number;
+    change: number;
+    changePct: number;
+    at: number;
+  };
 };
 
 /**

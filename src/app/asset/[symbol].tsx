@@ -21,6 +21,7 @@ import { m2Overlay, type M2Overlay } from '../../logic/m2';
 import { categoriesFor, placeMarkers, type PlacedMarker } from '../../logic/markers';
 import { peSeries } from '../../logic/pe';
 import { asLoadable, TIMEFRAMES, type Loadable, type Quote, type Timeframe } from '../../logic/types';
+import { useLiveQuote, useLiveWatch } from '../../state/live';
 import { assetSheetReducer, NO_SHEET, type AssetSheet, type AssetSheetAction } from '../../state/screen-state';
 import { useSaved } from '../../state/store';
 import { EventsSheet, M2Sheet, MarkerSheet, SaveSheet } from '../../ui/asset-sheets';
@@ -50,6 +51,7 @@ export default function AssetScreen() {
   const { saved } = useSaved();
   const [sheet, dispatchSheet] = useReducer(assetSheetReducer, NO_SHEET);
   const quote = useQuote(symbol);
+  useLiveWatch('asset', [symbol]);
   const closeSheet = () => dispatchSheet({ type: 'close' });
   const isSaved = saved.lists.some((list) => list.symbols.includes(symbol));
 
@@ -112,7 +114,8 @@ type AssetProps = {
   dispatchSheet: Dispatch<AssetSheetAction>;
 };
 
-function Asset({ quote, day, quoteStale, refetchQuote, sheet, dispatchSheet }: AssetProps) {
+function Asset({ quote: raw, day, quoteStale, refetchQuote, sheet, dispatchSheet }: AssetProps) {
+  const quote = useLiveQuote(raw);
   const { symbol, kind } = quote;
   const { bottom } = useSafeAreaInsets();
   const width = useColumnWidth();

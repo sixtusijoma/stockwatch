@@ -10,6 +10,7 @@ import {
   formatRateRange,
   formatRatio,
   formatRevenue,
+  formatRevenueLine,
   formatTime,
   newYorkDay,
   newYorkTime,
@@ -83,7 +84,12 @@ describe('prices', () => {
     expect(formatQuote('stock', 345.67)).toBe('$345.67');
     expect(formatRateRange(3.5, 3.75)).toBe('3.50–3.75%');
     expect(formatRateRange(4, 4)).toBe('4.00%');
-    expect(formatRevenue(114_477_000_000)).toBe('$114.48B');
+    expect(formatRevenue(114_477_000_000)).toBe('$114.5B');
+    expect(formatRevenue(109_417_000_000)).toBe('$109.4B');
+    expect(formatRevenue(842_000_000)).toBe('$842.0M');
+    expect(formatRevenue(1_240_000_000_000)).toBe('$1.24T');
+    expect(formatRevenue(45_200_000)).toBe('$45.2M');
+    expect(formatRevenueLine(109_417_000_000, 109_038_899_900)).toBe('$109.4B vs $109.0B est.');
   });
 
   it('reads a New York morning in both standard and daylight time', () => {

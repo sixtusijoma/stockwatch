@@ -15,7 +15,7 @@ export default defineConfig({
     isMobile: true,
     hasTouch: true,
     deviceScaleFactor: 2,
-    colorScheme: 'light',
+    colorScheme: 'dark',
   },
   webServer: {
     command: 'ISTANBUL=1 npx expo start --web --port 8081',

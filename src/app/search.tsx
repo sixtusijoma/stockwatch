@@ -1,12 +1,12 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { FlatList, Pressable, SectionList, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSymbolSearch, useTopCrypto } from '../data/queries';
 import { searchCommodities } from '../data/yahoo';
-import { displaySymbol, KIND_LABELS } from '../logic/assets';
+import { displaySymbol, KIND_LABELS, MARKET_HEADER } from '../logic/assets';
 import { matchCrypto, searchView, type SearchHit } from '../logic/search';
 import { useSaved } from '../state/store';
 import { Button, IconButton, Loading, Notice } from '../ui/controls';
@@ -39,6 +39,8 @@ function useSettled(value: string): string {
 export default function SearchScreen() {
   const colors = useColors();
   const { bottom } = useSafeAreaInsets();
+  const { target } = useLocalSearchParams<{ target?: string }>();
+  const forHeader = target === 'header';
   const { activeList } = useSaved();
   const [text, setText] = useState('');
   const query = useSettled(text.trim());
@@ -54,7 +56,7 @@ export default function SearchScreen() {
   const listProps = {
     keyboardShouldPersistTaps: 'handled',
     keyExtractor: (hit: SearchHit) => hit.symbol,
-    renderItem: ({ item }: { item: SearchHit }) => <Hit hit={item} />,
+    renderItem: ({ item }: { item: SearchHit }) => <Hit hit={item} forHeader={forHeader} />,
     contentContainerStyle: { paddingBottom: bottom + 24 },
   } as const;
 
@@ -86,13 +88,28 @@ export default function SearchScreen() {
         </Pressable>
       </View>
       <AppText size={13} color="muted" style={styles.context}>
-        Adding to {activeList.name}
+        {forHeader ? 'Adding to the market header' : `Adding to ${activeList.name}`}
       </AppText>
 
       {view.kind === 'suggestions' && (
         <SectionList
           {...listProps}
-          sections={SUGGESTIONS}
+          sections={
+            forHeader
+              ? [
+                  {
+                    title: 'Markets',
+                    data: MARKET_HEADER.map(({ symbol, name }) => ({
+                      symbol,
+                      name,
+                      kind: symbol.startsWith('^') ? ('index' as const) : symbol.endsWith('-USD') ? ('crypto' as const) : symbol.endsWith('=X') ? ('currency' as const) : ('commodity' as const),
+                      exchange: '',
+                    })),
+                  },
+                  ...SUGGESTIONS,
+                ]
+              : SUGGESTIONS
+          }
           stickySectionHeadersEnabled={false}
           renderSectionHeader={({ section }) => (
             <AppText size={18} weight="bold" style={styles.section}>
@@ -104,7 +121,14 @@ export default function SearchScreen() {
       {view.kind === 'results' && <FlatList {...listProps} data={view.hits} />}
       {view.kind === 'searching' && <Loading />}
       {view.kind === 'empty' && (
-        <Notice title={`No matches for “${text.trim()}”`} detail="Search covers US stocks and ETFs, crypto and major commodities." />
+        <Notice
+          title={`No matches for “${text.trim()}”`}
+          detail={
+            forHeader
+              ? 'Search covers indexes, stocks, ETFs, crypto, currencies and major commodities.'
+              : 'Search covers US stocks and ETFs, crypto and major commodities.'
+          }
+        />
       )}
       {view.kind === 'failed' && (
         <Notice title="Search didn’t load" detail="Check your connection.">
@@ -115,13 +139,14 @@ export default function SearchScreen() {
   );
 }
 
-function Hit({ hit }: { hit: SearchHit }) {
+function Hit({ hit, forHeader }: { hit: SearchHit; forHeader: boolean }) {
   const colors = useColors();
-  const { activeList, dispatch } = useSaved();
-  const isAdded = activeList.symbols.includes(hit.symbol);
+  const { activeList, saved, dispatch } = useSaved();
+  const isAdded = forHeader ? saved.header.includes(hit.symbol) : activeList.symbols.includes(hit.symbol);
   const toggle = () => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    dispatch({ type: 'toggleSymbol', id: activeList.id, symbol: hit.symbol });
+    if (forHeader) dispatch({ type: 'toggleHeader', symbol: hit.symbol });
+    else dispatch({ type: 'toggleSymbol', id: activeList.id, symbol: hit.symbol });
   };
   return (
     <View style={styles.hit}>

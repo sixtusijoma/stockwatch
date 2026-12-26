@@ -6,6 +6,7 @@ import { useEffect } from 'react';
 import { AppState, Platform, StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { LivePricesProvider } from '../state/live';
 import { AppStateProvider } from '../state/store';
 import { Button, Loading, Notice } from '../ui/controls';
 import { useColors, useColumnWidth } from '../ui/theme';
@@ -44,12 +45,14 @@ export default function RootLayout() {
                   </Notice>
                 )
               }>
-              <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
-                <Stack.Screen name="index" />
-                <Stack.Screen name="asset/[symbol]" />
-                <Stack.Screen name="search" options={{ animation: 'slide_from_bottom' }} />
-                <Stack.Screen name="edit/[id]" options={{ presentation: 'modal' }} />
-              </Stack>
+              <LivePricesProvider>
+                <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
+                  <Stack.Screen name="index" />
+                  <Stack.Screen name="asset/[symbol]" />
+                  <Stack.Screen name="search" options={{ animation: 'slide_from_bottom' }} />
+                  <Stack.Screen name="edit/[id]" options={{ presentation: 'modal' }} />
+                </Stack>
+              </LivePricesProvider>
             </AppStateProvider>
           </View>
         </SafeAreaProvider>

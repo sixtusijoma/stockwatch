@@ -10,6 +10,8 @@ import type { Point, Quote, Timeframe } from '../logic/types';
 import { eventCaptionReducer, NO_CAPTION, NOT_SCRUBBING, scrubReducer, type Scrub } from '../state/screen-state';
 import { Button, Loading, Notice } from './controls';
 import { describeEvent } from './event-text';
+import { ExtendedLine } from './extended-line';
+import { FlashingPrice } from './flashing-price';
 import { CHART_HEIGHT, PriceChart } from './price-chart';
 import { AppText } from './text';
 import { EVENT_COLORS, GUTTER, useColors } from './theme';
@@ -47,7 +49,8 @@ export function ChartPanel({
   if (view.kind !== 'ready') {
     return (
       <View>
-        <Headline value={formatQuote(quote.kind, quote.price)} caption=" " />
+        <Headline value={formatQuote(quote.kind, quote.price)} live={quote.price} kind={quote.kind} caption=" " />
+        <ExtendedLine quote={quote} />
         {reserveCaption && <View style={styles.scrubEvent} />}
         <View style={styles.placeholder}>
           {view.kind === 'loading' && <Loading />}
@@ -151,7 +154,7 @@ function ScrubbedHeadline({ view, quote, timeframe, m2, scrub }: HeadlineProps) 
   const { points, baseline, mode, scale } = view;
   const isScrubbing = scrub.kind === 'scrubbing';
   const point = isScrubbing ? points[scale.indexAt(scrub.x)] : points.findLast(({ v }) => v !== null)!;
-  const value = point.v!;
+  const value = isScrubbing ? point.v! : quote.price;
   const change = value - baseline;
   const percent = formatPercent((value / baseline - 1) * 100);
   // P/E stops where trailing earnings turn negative, so its last value may be an old one.
@@ -162,11 +165,16 @@ function ScrubbedHeadline({ view, quote, timeframe, m2, scrub }: HeadlineProps) 
   const suffix = m2Value === null ? when : `${when} · M2 ${formatTrillions(m2Value)}`;
 
   return mode === 'price' ? (
-    <Headline
-      value={formatQuote(quote.kind, value)}
-      delta={{ text: `${formatChange(change, value)} (${percent})`, isUp: change >= 0 }}
-      caption={suffix}
-    />
+    <>
+      <Headline
+        value={formatQuote(quote.kind, value)}
+        live={isScrubbing ? undefined : quote.price}
+        kind={quote.kind}
+        delta={{ text: `${formatChange(change, value)} (${percent})`, isUp: change >= 0 }}
+        caption={suffix}
+      />
+      {!isScrubbing && <ExtendedLine quote={quote} />}
+    </>
   ) : (
     <Headline value={formatRatio(value)} delta={{ text: percent }} caption={`Trailing P/E · ${suffix}`} />
   );
@@ -188,16 +196,26 @@ function ScrubEvent({ marker }: { marker?: PlacedMarker }) {
   );
 }
 
-type HeadlineText = { value: string; delta?: { text: string; isUp?: boolean }; caption: string };
+type HeadlineText = {
+  value: string;
+  live?: number;
+  kind?: Quote['kind'];
+  delta?: { text: string; isUp?: boolean };
+  caption: string;
+};
 
-function Headline({ value, delta, caption }: HeadlineText) {
+function Headline({ value, live, kind, delta, caption }: HeadlineText) {
   const colors = useColors();
   const color = delta?.isUp === undefined ? colors.text : delta.isUp ? colors.up : colors.down;
   return (
     <View style={styles.headline}>
-      <AppText size={42} weight="bold" accessibilityRole="header">
-        {value}
-      </AppText>
+      {live !== undefined && kind ? (
+        <FlashingPrice value={live} format={(next) => formatQuote(kind, next)} size={42} weight="bold" />
+      ) : (
+        <AppText size={42} weight="bold" accessibilityRole="header">
+          {value}
+        </AppText>
+      )}
       <AppText size={14} color="muted" numberOfLines={1}>
         {delta && (
           <AppText size={14} weight="semibold" style={{ color }}>

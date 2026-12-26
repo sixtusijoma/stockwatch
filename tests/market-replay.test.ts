@@ -8,10 +8,10 @@ import { fetchCiks, fetchEarningsReleases, fetchEpsFacts, fetchFilingNews } from
 import { fetchEarningsSurprises } from '../src/data/earnings';
 import { fetchHistory, fetchMarketHeader, fetchQuote, fetchTopCrypto, fetchWatchRows, searchSymbols } from '../src/data/yahoo';
 import type { Quote } from '../src/logic/types';
+import { recordedResponse } from '../e2e/recorded';
+import type { Recorded } from '../e2e/replay';
 
-const fixtures = JSON.parse(readFileSync(join(__dirname, '../e2e/fixtures/market.json'), 'utf8')) as {
-  responses: Record<string, { status: number; contentType: string; body: string }>;
-};
+const fixtures = JSON.parse(readFileSync(join(__dirname, '../e2e/fixtures/market.json'), 'utf8')) as Recorded;
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -19,7 +19,7 @@ function replay() {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string) => {
-      const hit = fixtures.responses[String(url)];
+      const hit = recordedResponse(fixtures, String(url));
       if (!hit) return new Response(`missing ${url}`, { status: 404 });
       return new Response(hit.body, { status: hit.status, headers: { 'content-type': hit.contentType } });
     }),

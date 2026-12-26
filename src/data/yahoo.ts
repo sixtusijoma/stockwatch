@@ -1,10 +1,12 @@
 import { COMMODITIES, displayName, kindOf, MARKET_HEADER_SYMBOLS } from '../logic/assets';
+import { extendedHoursOf } from '../logic/extended-hours';
 import { newYorkDay } from '../logic/format';
 import type { SessionHours } from '../logic/market-hours';
 import type { SearchHit } from '../logic/search';
-import type { Point, Quote, Split, Timeframe } from '../logic/types';
+import type { Point, Quote, SessionPrint, Split, Timeframe } from '../logic/types';
 import type { WatchRow } from '../logic/watch-row';
 import { getJson } from './http';
+import { yahooQuote } from './yahoo-auth';
 
 const HOST = 'https://query1.finance.yahoo.com';
 const DAY_MS = 86_400_000;
@@ -103,8 +105,11 @@ export type PriceChart = {
   splits: Split[];
 };
 
-async function requestChart(symbol: string, range: string, interval: string): Promise<ChartResult> {
-  const url = `${HOST}/v8/finance/chart/${encodeURIComponent(symbol)}?range=${range}&interval=${interval}&events=split`;
+const listedSession = (symbol: string) => !symbol.endsWith('-USD') && !symbol.endsWith('=F') && !symbol.endsWith('=X') && !symbol.startsWith('^');
+
+async function requestChart(symbol: string, range: string, interval: string, prepost = false): Promise<ChartResult> {
+  const extra = prepost ? '&includePrePost=true' : '';
+  const url = `${HOST}/v8/finance/chart/${encodeURIComponent(symbol)}?range=${range}&interval=${interval}&events=split${extra}`;
   const { chart } = await getJson<{ chart: { result: ChartResult[] } }>(url);
   return chart.result[0];
 }
@@ -121,16 +126,68 @@ export function endAtLastTrade(points: Point[], quote: Pick<Quote, 'at' | 'price
   return [...points.slice(0, -1), { t: Math.max(last.t, quote.at), v: quote.price }];
 }
 
+type YahooQuote = {
+  symbol: string;
+  marketState?: string;
+  preMarketPrice?: number;
+  preMarketChange?: number;
+  preMarketChangePercent?: number;
+  preMarketTime?: number;
+  postMarketPrice?: number;
+  postMarketChange?: number;
+  postMarketChangePercent?: number;
+  postMarketTime?: number;
+  overnightMarketPrice?: number;
+  overnightMarketChange?: number;
+  overnightMarketChangePercent?: number;
+  overnightMarketTime?: number;
+};
+
+const print = (price?: number, change?: number, changePct?: number, time?: number): SessionPrint | undefined =>
+  price ? { price, change: change ?? 0, changePct: changePct ?? 0, at: (time ?? 0) * 1000 } : undefined;
+
+export function mergeExtended(quote: Quote, row?: YahooQuote): Quote {
+  if (!row) return quote;
+  const next: Quote = {
+    ...quote,
+    marketState: row.marketState ?? quote.marketState,
+    preMarket: print(row.preMarketPrice, row.preMarketChange, row.preMarketChangePercent, row.preMarketTime),
+    postMarket: print(row.postMarketPrice, row.postMarketChange, row.postMarketChangePercent, row.postMarketTime),
+    overnightMarket: print(
+      row.overnightMarketPrice,
+      row.overnightMarketChange,
+      row.overnightMarketChangePercent,
+      row.overnightMarketTime,
+    ),
+  };
+  return { ...next, extended: extendedHoursOf(next) ?? undefined };
+}
+
+export async function fetchQuotes(symbols: string[]): Promise<Record<string, YahooQuote>> {
+  if (symbols.length === 0) return {};
+  try {
+    const payload = await yahooQuote<{ quoteResponse: { result: YahooQuote[] | null } }>(symbols, true);
+    return Object.fromEntries((payload.quoteResponse.result ?? []).map((row) => [row.symbol, row]));
+  } catch {
+    return {};
+  }
+}
+
 export async function fetchQuote(symbol: string): Promise<{ quote: Quote; day: PriceChart }> {
   const isCrypto = symbol.endsWith('-USD');
-  const result = await requestChart(symbol, isCrypto ? '2d' : '1d', '5m');
+  const prepost = listedSession(symbol);
+  const [result, quotes] = await Promise.all([
+    requestChart(symbol, isCrypto ? '2d' : '1d', '5m', prepost),
+    fetchQuotes([symbol]),
+  ]);
   const all = readPoints(result);
-  const quote = readQuote(result.meta, all);
-  const points = endAtLastTrade(isCrypto ? last24Hours(all, quote.at) : all, quote, '1D');
+  const quote = mergeExtended(readQuote(result.meta, all), quotes[symbol]);
+  const last = quote.extended && quote.extended.at > quote.at ? { at: quote.extended.at, price: quote.extended.price } : quote;
+  const points = endAtLastTrade(isCrypto ? last24Hours(all, quote.at) : all, last, '1D');
   const { start, end } = result.meta.currentTradingPeriod.regular;
   const session = {
-    start: Math.min(start * 1000, points[0].t),
-    end: Math.max(end * 1000, points[points.length - 1].t),
+    start: Math.min(start * 1000, points[0]?.t ?? start * 1000),
+    end: Math.max(end * 1000, points[points.length - 1]?.t ?? end * 1000),
   };
   return {
     quote,
@@ -224,24 +281,26 @@ function sessionFrom(meta: Meta): SessionHours | null {
 
 export type MarketHeader = { rows: Record<string, WatchRow>; session: SessionHours | null };
 
-/** Yahoo’s default header strip, plus the S&P session windows used for the market-status line. */
-export async function fetchMarketHeader(): Promise<MarketHeader> {
-  const crypto = MARKET_HEADER_SYMBOLS.filter((symbol) => symbol.endsWith('-USD'));
-  const listed = MARKET_HEADER_SYMBOLS.filter((symbol) => !symbol.endsWith('-USD'));
-  const [listedResults, cryptoResults] = await Promise.all([
-    requestSparkResults(listed, '1d'),
-    requestSparkResults(crypto, '2d'),
+/** Header strip quotes, plus the S&P session windows used for the market-status line. */
+export async function fetchMarketHeader(symbols: string[] = [...MARKET_HEADER_SYMBOLS]): Promise<MarketHeader> {
+  if (symbols.length === 0) return { rows: {}, session: null };
+  const crypto = symbols.filter((symbol) => symbol.endsWith('-USD'));
+  const listed = symbols.filter((symbol) => !symbol.endsWith('-USD'));
+  const [listedResults, cryptoResults, quotes] = await Promise.all([
+    listed.length > 0 ? requestSparkResults(listed, '1d') : Promise.resolve([]),
+    crypto.length > 0 ? requestSparkResults(crypto, '2d') : Promise.resolve([]),
+    fetchQuotes(symbols),
   ]);
   const missing = listedResults.filter((result) => readPoints(result).length === 0).map((result) => result.meta.symbol);
   const filled = missing.length > 0 ? await requestSparkResults(missing, '5d') : [];
   const bySymbol = new Map([...listedResults, ...filled, ...cryptoResults].map((result) => [result.meta.symbol, result]));
   const rows = Object.fromEntries(
-    MARKET_HEADER_SYMBOLS.flatMap((symbol) => {
+    symbols.flatMap((symbol) => {
       const result = bySymbol.get(symbol);
       if (!result) return [];
       const row = rowFromSpark(result);
       const points = row.quote.kind === 'crypto' || row.quote.kind === 'currency' ? row.points : lastSession(row.points);
-      return [[symbol, { ...row, points: points.length > 0 ? points : row.points }]];
+      return [[symbol, { quote: mergeExtended(row.quote, quotes[symbol]), points: points.length > 0 ? points : row.points }]];
     }),
   );
   const session = sessionFrom(bySymbol.get('^GSPC')?.meta ?? listedResults[0]?.meta) ?? null;
@@ -256,8 +315,13 @@ export async function fetchWatchRows(symbols: string[]): Promise<Record<string, 
     Array.from({ length: Math.ceil(group.length / SPARK_LIMIT) }, (_, i) =>
       requestSparks(group.slice(i * SPARK_LIMIT, (i + 1) * SPARK_LIMIT), range),
     );
-  const rows = await Promise.all([...batches(listed, '1d'), ...batches(crypto, '2d')]);
-  return Object.fromEntries(rows.flat().map((row) => [row.quote.symbol, row]));
+  const [sparks, quotes] = await Promise.all([
+    Promise.all([...batches(listed, '1d'), ...batches(crypto, '2d')]),
+    fetchQuotes(symbols),
+  ]);
+  return Object.fromEntries(
+    sparks.flat().map((row) => [row.quote.symbol, { ...row, quote: mergeExtended(row.quote, quotes[row.quote.symbol]) }]),
+  );
 }
 
 const US_EXCHANGES = new Set(['NMS', 'NGM', 'NCM', 'NYQ', 'ASE', 'PCX', 'BTS', 'CCC', 'PNK', 'OQX', 'OQB']);
@@ -288,10 +352,11 @@ export async function searchSymbols(query: string): Promise<SearchHit[]> {
   const { quotes } = await getJson<{ quotes: YahooHit[] }>(url);
   const hits = quotes.flatMap((hit): SearchHit[] => {
     const kind = kindOf(hit.quoteType);
-    if (!kind || kind === 'commodity' || kind === 'index' || kind === 'currency' || !US_EXCHANGES.has(hit.exchange)) return [];
+    if (!kind || kind === 'commodity') return [];
+    if (kind !== 'index' && kind !== 'currency' && !US_EXCHANGES.has(hit.exchange)) return [];
     if (kind === 'crypto' && !hit.symbol.endsWith('-USD')) return [];
     const name = displayName(hit.symbol, hit.longname ?? hit.shortname ?? hit.symbol);
-    return [{ symbol: hit.symbol, name, kind, exchange: kind === 'crypto' ? 'Crypto' : hit.exchDisp }];
+    return [{ symbol: hit.symbol, name, kind, exchange: kind === 'crypto' ? 'Crypto' : kind === 'index' ? 'Index' : kind === 'currency' ? 'FX' : hit.exchDisp }];
   });
   return hits;
 }

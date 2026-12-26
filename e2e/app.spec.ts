@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { saveCoverage } from './coverage';
-import { FIXTURES, replayMarket } from './replay';
+import { FIXTURES, replayMarket, sendPriceTick } from './replay';
 
 test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
@@ -105,7 +105,7 @@ test('scrubbing an event line keeps the chart in place and shows Fed and earning
     const during = await chart.boundingBox();
     expect(during!.y).toBe(before!.y);
     sawFed = sawFed || (await page.getByText(/Fed (held rates|cut|raised) .*·/).isVisible().catch(() => false));
-    sawEarnings = sawEarnings || (await page.getByText(/(Beat|Miss|Met) · Rev /).isVisible().catch(() => false));
+    sawEarnings = sawEarnings || (await page.getByText(/(Beat|Miss|Met) · \$/).isVisible().catch(() => false));
   }
   await page.mouse.up();
   expect(sawFed).toBe(true);
@@ -150,14 +150,17 @@ test('earnings sheet shows beat or miss and revenue against the estimate', async
   }
   expect(opened).toBe(true);
   for (let i = 0; i < 12; i++) {
-    if (await page.getByText(/(Beat|Miss|Met) · Rev /).isVisible().catch(() => false)) break;
+    if (await page.getByText(/(Beat|Miss|Met) · \$/).isVisible().catch(() => false)) break;
     const next = page.getByLabel('Next event');
     if (await next.isDisabled()) break;
     await next.click();
   }
-  await expect(page.getByText(/(Beat|Miss|Met) · Rev /)).toBeVisible();
-  await expect(page.getByText(/Rev \$/)).toBeVisible();
-  await expect(page.getByText(/est\./)).toBeVisible();
+  await expect(page.getByText(/(Beat|Miss|Met) · \$/)).toBeVisible();
+  await expect(page.getByText(/\$\d+(\.\d+)?[TBMK] vs \$\d+(\.\d+)?[TBMK] est\./)).toBeVisible();
+  const revenue = page.getByText(/\$\d+(\.\d+)?[TBMK]/).first();
+  await expect(revenue).toBeVisible();
+  expect(await revenue.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+  await expect(page.getByText(/\$\d{1,3}(,\d{3}){2,}/)).toHaveCount(0);
 });
 
 test('watchlist CRUD persists across a reload', async ({ page }) => {
@@ -398,7 +401,15 @@ test('editing a list can rename, reorder, remove and keep it', async ({ page }) 
   await page.getByLabel('List name').fill('');
   await page.getByLabel('List name').blur();
   await expect(page.getByLabel('List name')).toHaveValue('Essentials');
-  await page.getByLabel('Move NVDA up').click();
+  await expect(page.getByLabel('Move NVDA up')).toHaveCount(0);
+  await expect(page.getByLabel('Move NVDA down')).toHaveCount(0);
+  const nvdaHandle = page.getByLabel('Reorder NVDA');
+  const nvdaBox = await nvdaHandle.boundingBox();
+  expect(nvdaBox).toBeTruthy();
+  await page.mouse.move(nvdaBox!.x + nvdaBox!.width / 2, nvdaBox!.y + nvdaBox!.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(nvdaBox!.x + nvdaBox!.width / 2, nvdaBox!.y + nvdaBox!.height / 2 - 80, { steps: 10 });
+  await page.mouse.up();
   await page.getByLabel('Remove AAPL', { exact: true }).click();
   await expect(page.getByLabel('Remove AAPL', { exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Close', exact: true }).click();
@@ -431,6 +442,102 @@ test('dragging the chart inspects a point, including on a down day', async ({ pa
   await page.getByLabel('Back').click();
   await expect(page.getByRole('button', { name: /^CL Crude Oil/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /^CL Crude Oil/ }).getByText('−0.44%')).toBeVisible();
+});
+
+test('customizes the market header and keeps it after a reload', async ({ page }) => {
+  await openApp(page);
+  await page.getByLabel('Edit markets').click();
+  await expect(page.getByText('Edit markets')).toBeVisible();
+  await page.getByLabel('Remove Gold').click();
+  await expect(page.getByRole('button', { name: 'Gold', exact: true })).toHaveCount(0);
+  const handle = page.getByLabel('Reorder S&P 500');
+  const box = await handle.boundingBox();
+  expect(box).toBeTruthy();
+  await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2 + 70, { steps: 10 });
+  await page.mouse.up();
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await page.getByLabel('Add Gold').click();
+  await page.getByRole('button', { name: 'Find a symbol' }).click();
+  await expect(page.getByText('Adding to the market header')).toBeVisible();
+  await page.getByLabel('Search symbols').fill('AAPL');
+  await page.getByRole('button', { name: 'Add Apple Inc.' }).click();
+  await page.getByText('Done').locator('visible=true').click();
+  await expect(page.getByRole('button', { name: 'Apple Inc.', exact: true })).toBeVisible();
+  await saveCoverage(page);
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Gold', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Apple Inc.', exact: true })).toBeVisible();
+  const dow = await page.getByRole('button', { name: 'Dow 30', exact: true }).boundingBox();
+  const spx = await page.getByRole('button', { name: 'S&P 500', exact: true }).boundingBox();
+  expect(dow && spx && dow.x < spx.x).toBe(true);
+});
+
+test('flashes only the digits that changed on a live tick', async ({ page }) => {
+  await openApple(page);
+  const price = page.locator('[aria-label^="$"]').locator('visible=true').first();
+  await expect(price).toBeVisible();
+  const before = (await price.textContent()) ?? '';
+  const numeric = Number(before.replace(/[^0-9.]/g, ''));
+  sendPriceTick(page, { symbol: 'AAPL', price: numeric + 0.15, time: Date.parse(FIXTURES.recordedAt), marketHours: 1 });
+  await expect(page.locator('[data-flash="up"]').locator('visible=true')).toBeVisible();
+  const up = await page.locator('[data-flash="up"]').locator('visible=true').textContent();
+  expect(up && up.length).toBeLessThan(before.length);
+  sendPriceTick(page, { symbol: 'AAPL', price: numeric - 0.2, time: Date.parse(FIXTURES.recordedAt) + 1, marketHours: 1 });
+  await expect(page.locator('[data-flash="down"]').locator('visible=true')).toBeVisible();
+});
+
+test('shows pre-market, after hours and overnight on a stock, and not on bitcoin', async ({ page }) => {
+  await replayMarket(page, FIXTURES, {
+    AAPL: {
+      marketState: 'PRE',
+      preMarketPrice: 274.1,
+      preMarketChange: 1.2,
+      preMarketChangePercent: 0.44,
+      preMarketTime: 1_798_300_000,
+    },
+  });
+  await page.goto('/');
+  await expect(page.getByText('Essentials')).toBeVisible();
+  await expect(appleRow(page).getByText(/Pre /)).toBeVisible();
+  await appleRow(page).click();
+  await expect(page.getByLabel('Pre-market $274.10')).toBeVisible();
+
+  await replayMarket(page, FIXTURES, {
+    AAPL: {
+      marketState: 'POST',
+      postMarketPrice: 271.05,
+      postMarketChange: -0.4,
+      postMarketChangePercent: -0.15,
+      postMarketTime: 1_798_310_000,
+    },
+  });
+  await page.goto('/asset/AAPL');
+  await expect(page.getByText('After hours')).toBeVisible();
+
+  await replayMarket(page, FIXTURES, {
+    AAPL: {
+      marketState: 'OVERNIGHT',
+      overnightMarketPrice: 272.2,
+      overnightMarketChange: 0.3,
+      overnightMarketChangePercent: 0.11,
+      overnightMarketTime: 1_798_320_000,
+    },
+    'BTC-USD': {
+      marketState: 'OVERNIGHT',
+      overnightMarketPrice: 50_000,
+      overnightMarketChange: 10,
+      overnightMarketChangePercent: 0.02,
+    },
+  });
+  await page.goto('/asset/AAPL');
+  await expect(page.getByText('Overnight')).toBeVisible();
+  await page.goto('/asset/BTC-USD');
+  await expect(page.getByText('Bitcoin')).toBeVisible();
+  await expect(page.getByText('Overnight')).toHaveCount(0);
+  await expect(page.getByText('Pre-market')).toHaveCount(0);
+  await expect(page.getByText('After hours')).toHaveCount(0);
 });
 
 test.describe('dark appearance', () => {

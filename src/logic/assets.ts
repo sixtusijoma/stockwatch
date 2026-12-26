@@ -49,6 +49,8 @@ export const MARKET_HEADER_SYMBOLS = MARKET_HEADER.map(({ symbol }) => symbol);
 
 const HEADER_NAMES: Record<string, string> = Object.fromEntries(MARKET_HEADER.map(({ symbol, name }) => [symbol, name]));
 
+export const headerLabel = (symbol: string, name?: string) => HEADER_NAMES[symbol] ?? name ?? displaySymbol(symbol);
+
 export const kindOf = (instrumentType: string): AssetKind | undefined => INSTRUMENT_KINDS[instrumentType];
 
 export const KIND_LABELS: Record<AssetKind, string> = {

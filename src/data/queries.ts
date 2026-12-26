@@ -21,20 +21,21 @@ export const useWatchRows = (symbols: string[]) =>
     queryKey: ['rows', symbols],
     queryFn: () => fetchWatchRows(symbols),
     enabled: symbols.length > 0,
-    refetchInterval: 30 * SECOND,
+    refetchInterval: 15 * SECOND,
     placeholderData: keepPreviousData,
   });
 
-export const useMarketHeader = () =>
+export const useMarketHeader = (symbols: string[]) =>
   useQuery({
-    queryKey: ['market-header'],
-    queryFn: fetchMarketHeader,
-    refetchInterval: 30 * SECOND,
+    queryKey: ['market-header', symbols],
+    queryFn: () => fetchMarketHeader(symbols),
+    enabled: symbols.length > 0,
+    refetchInterval: 15 * SECOND,
     placeholderData: keepPreviousData,
   });
 
 export const useQuote = (symbol: string) =>
-  useQuery({ queryKey: ['quote', symbol], queryFn: () => fetchQuote(symbol), refetchInterval: 15 * SECOND });
+  useQuery({ queryKey: ['quote', symbol], queryFn: () => fetchQuote(symbol), refetchInterval: 5 * SECOND });
 
 const ciksQuery = queryOptions({ queryKey: ['ciks'], queryFn: fetchCiks, staleTime: Infinity, gcTime: Infinity });
 

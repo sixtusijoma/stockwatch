@@ -260,7 +260,7 @@ it('drops chart bars with no close and rejects symbols the app does not cover', 
   expect(gold.baseline).toBe(3500);
 });
 
-it('keeps US stocks and dollar coins, and drops the rest of Yahoo search', async () => {
+it('keeps US stocks, dollar coins and indexes, and drops the rest of Yahoo search', async () => {
   vi.stubGlobal(
     'fetch',
     vi.fn(async () =>
@@ -277,5 +277,5 @@ it('keeps US stocks and dollar coins, and drops the rest of Yahoo search', async
     ),
   );
   const hits = await searchSymbols('a');
-  expect(hits.map((hit) => hit.symbol)).toEqual(['AAPL', 'BTC-USD']);
+  expect(hits.map((hit) => hit.symbol)).toEqual(['AAPL', 'BTC-USD', 'XYZ']);
 });

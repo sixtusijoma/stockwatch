@@ -3,8 +3,8 @@
 A phone app for following US stocks, ETFs, crypto and major commodities. Watchlists are saved on the
 phone. All data comes from free public sources, with no accounts or keys.
 
-- A Yahoo Finance-style header of indexes, commodities, bitcoin and the euro, with whether US markets are open
-- Live prices with a chart you can drag to inspect, from one day to all time
+- A Yahoo Finance-style header of indexes, commodities, bitcoin and the euro, with whether US markets are open. Edit the strip to add, remove or reorder symbols
+- Live prices with a chart you can drag to inspect, from one day to all time. Ticks flash only the digits that changed, and stocks show pre-market, after-hours and overnight prints
 - Trailing P/E over time for US companies, worked out from their SEC filings, with current Forward P/E beside it
 - A global M2 line over any chart of about six months or longer
 - Fed decisions, earnings, CPI, core PCE, jobs, GDP and PPI, drawn as vertical lines on the day each came out
@@ -44,7 +44,7 @@ through `scripts/dev-proxy.js`. The phone app calls the sources directly and nev
 
 | Data | Source |
 | --- | --- |
-| Prices, charts, search | Yahoo Finance |
+| Prices, charts, search, live ticks, extended hours | Yahoo Finance |
 | Trailing P/E | Diluted EPS in SEC filings, adjusted for splits |
 | Forward P/E | Yahoo Finance analyst estimates, with StockAnalysis as a fallback. Current figure only |
 | Earnings dates | SEC 8-K filings that report results |

@@ -74,7 +74,7 @@ export type RowTouchAction =
   | { type: 'reveal'; symbol: string }
   | { type: 'close' }
   | { type: 'lift'; symbol: string; index: number }
-  | { type: 'drag'; y: number; count: number }
+  | { type: 'drag'; y: number; count: number; height?: number }
   | { type: 'drop' }
   | { type: 'remove'; symbol: string };
 
@@ -90,7 +90,7 @@ export function rowTouchReducer(state: RowTouch, action: RowTouchAction): RowTou
       return { kind: 'dragging', symbol: action.symbol, from: action.index, over: action.index, y: 0 };
     case 'drag':
       return state.kind === 'dragging'
-        ? { ...state, y: action.y, over: dragTarget(state.from, action.y, action.count) }
+        ? { ...state, y: action.y, over: dragTarget(state.from, action.y, action.count, action.height) }
         : state;
     case 'drop':
       return IDLE_ROW;
@@ -99,8 +99,8 @@ export function rowTouchReducer(state: RowTouch, action: RowTouchAction): RowTou
   }
 }
 
-export const dragTarget = (from: number, translationY: number, count: number) =>
-  Math.max(0, Math.min(count - 1, from + Math.round(translationY / ROW_HEIGHT)));
+export const dragTarget = (from: number, translationY: number, count: number, height = ROW_HEIGHT) =>
+  Math.max(0, Math.min(count - 1, from + Math.round(translationY / height)));
 
 /** Reserved caption under the price, so scrubbing onto an event never moves the chart. */
 export type EventCaption = { kind: 'none' } | { kind: 'slot' } | { kind: 'event'; id: string };

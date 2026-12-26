@@ -26,8 +26,26 @@ export function formatQuote(kind: AssetKind, value: number): string {
   return formatPrice(value);
 }
 
+const REVENUE_UNITS = [
+  { size: 1e12, suffix: 'T' },
+  { size: 1e9, suffix: 'B' },
+  { size: 1e6, suffix: 'M' },
+  { size: 1e3, suffix: 'K' },
+] as const;
+
+/** Compact dollars with three or four significant digits, so `$109.4B` fits where `$109,417,000,000` would not. */
 export function formatRevenue(value: number): string {
-  return `$${formatCompact(value)}`;
+  const sign = value < 0 ? '−' : '';
+  const abs = Math.abs(value);
+  const unit = REVENUE_UNITS.find(({ size }) => abs >= size);
+  if (!unit) return `${sign}$${abs.toFixed(0)}`;
+  const scaled = abs / unit.size;
+  const places = scaled >= 1000 ? 0 : scaled >= 100 ? 1 : scaled >= 10 ? 1 : 2;
+  return `${sign}$${scaled.toFixed(places)}${unit.suffix}`;
+}
+
+export function formatRevenueLine(actual: number, estimate?: number): string {
+  return estimate === undefined ? formatRevenue(actual) : `${formatRevenue(actual)} vs ${formatRevenue(estimate)} est.`;
 }
 
 /** Signed change, using the precision of the price it belongs to. */

@@ -78,6 +78,21 @@ describe('watchlists', () => {
   });
 });
 
+describe('market header', () => {
+  it('adds, removes and reorders header symbols', () => {
+    const header = (...actions: AppAction[]) => savedAfter(...actions).header;
+    expect(header({ type: 'toggleHeader', symbol: 'AAPL' }).at(-1)).toBe('AAPL');
+    expect(header({ type: 'toggleHeader', symbol: '^GSPC' })).not.toContain('^GSPC');
+    expect(header({ type: 'moveHeaderTo', symbol: STARTER.header[0], to: 2 })[2]).toBe(STARTER.header[0]);
+  });
+
+  it('fills a missing header from the Yahoo default set', () => {
+    const { lists, activeId, chart } = STARTER;
+    const loaded = appReducer({ status: 'loading' }, { type: 'loaded', saved: { lists, activeId, chart } as Saved });
+    expect(loaded).toEqual({ status: 'ready', saved: STARTER });
+  });
+});
+
 it('remembers chart settings', () => {
   const { chart } = savedAfter(
     { type: 'setMode', mode: 'pe' },

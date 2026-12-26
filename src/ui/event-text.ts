@@ -1,5 +1,5 @@
 import { earningsResult } from '../logic/earnings';
-import { formatDay, formatMonth, formatPrice, formatQuarter, formatRateRange, formatRevenue } from '../logic/format';
+import { formatDay, formatMonth, formatPrice, formatQuarter, formatRateRange, formatRevenue, formatRevenueLine } from '../logic/format';
 import type { Release, ReleaseKind } from '../logic/macro';
 import type { EventCategory, MarkerEvent } from '../logic/markers';
 
@@ -105,11 +105,7 @@ export function describeEvent(event: MarkerEvent): EventDetails {
           ? earningsResult(surprise.epsActual, surprise.epsEstimate)
           : undefined;
       const revenue =
-        surprise?.revenueActual === undefined
-          ? undefined
-          : surprise.revenueEstimate === undefined
-            ? `Rev ${formatRevenue(surprise.revenueActual)}`
-            : `Rev ${formatRevenue(surprise.revenueActual)} vs ${formatRevenue(surprise.revenueEstimate)} est.`;
+        surprise?.revenueActual === undefined ? undefined : formatRevenueLine(surprise.revenueActual, surprise.revenueEstimate);
       const caption = [result, revenue].filter(Boolean).join(' · ') || 'Quarterly results';
       return {
         title: result ? `${result} · Quarterly results` : 'Quarterly results',

@@ -1,3 +1,4 @@
+import { MARKET_HEADER_SYMBOLS } from '../logic/assets';
 import type { ChartMode } from '../logic/chart-view';
 import type { EventCategory } from '../logic/markers';
 import type { Timeframe } from '../logic/types';
@@ -12,7 +13,7 @@ export type ChartPrefs = {
 };
 
 /** Everything kept on the device. There is always at least one list, and `activeId` names one of them. */
-export type Saved = { lists: Watchlist[]; activeId: string; chart: ChartPrefs };
+export type Saved = { lists: Watchlist[]; activeId: string; chart: ChartPrefs; header: string[] };
 
 /**
  * Nothing can be edited until storage has been read. A failed read is its own state so that the
@@ -28,6 +29,8 @@ export type SavedAction =
   | { type: 'toggleSymbol'; id: string; symbol: string }
   | { type: 'moveSymbol'; id: string; symbol: string; by: 1 | -1 }
   | { type: 'moveSymbolTo'; id: string; symbol: string; to: number }
+  | { type: 'toggleHeader'; symbol: string }
+  | { type: 'moveHeaderTo'; symbol: string; to: number }
   | { type: 'setMode'; mode: ChartMode }
   | { type: 'setTimeframe'; timeframe: Timeframe }
   | { type: 'toggleM2' }
@@ -49,12 +52,18 @@ export const STARTER: Saved = {
   ],
   activeId: 'starter',
   chart: { mode: 'price', timeframe: '1D', m2: false, events: ['fomc', 'earnings'] },
+  header: [...MARKET_HEADER_SYMBOLS],
 };
+
+function hydrate(saved: Saved | null): Saved {
+  if (!saved) return STARTER;
+  return { ...STARTER, ...saved, header: saved.header ?? STARTER.header, chart: { ...STARTER.chart, ...saved.chart } };
+}
 
 export function appReducer(state: AppState, action: AppAction): AppState {
   switch (action.type) {
     case 'loaded':
-      return state.status === 'loading' ? { status: 'ready', saved: action.saved ?? STARTER } : state;
+      return state.status === 'loading' ? { status: 'ready', saved: hydrate(action.saved) } : state;
     case 'loadFailed':
       return state.status === 'loading' ? { status: 'failed' } : state;
     case 'reload':
@@ -91,6 +100,10 @@ function savedReducer(saved: Saved, action: SavedAction): Saved {
       return updateList(action.id, (list) => ({ ...list, symbols: move(list.symbols, action.symbol, action.by) }));
     case 'moveSymbolTo':
       return updateList(action.id, (list) => ({ ...list, symbols: moveTo(list.symbols, action.symbol, action.to) }));
+    case 'toggleHeader':
+      return { ...saved, header: toggle(saved.header, action.symbol) };
+    case 'moveHeaderTo':
+      return { ...saved, header: moveTo(saved.header, action.symbol, action.to) };
     case 'setMode':
       return updateChart({ mode: action.mode });
     case 'setTimeframe':

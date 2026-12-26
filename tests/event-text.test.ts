@@ -113,7 +113,7 @@ describe('describeEvent', () => {
         surprise: { epsActual: 2.1, epsEstimate: 1.98, revenueActual: 114_477_000_000, revenueEstimate: 112_100_000_000 },
       },
     });
-    expect(beat.caption).toBe('Beat · Rev $114.48B vs $112.1B est.');
+    expect(beat.caption).toBe('Beat · $114.5B vs $112.1B est.');
     expect(beat.figures.map(({ label }) => label)).toContain('revenue estimate');
 
     const actualOnly = describeEvent({
@@ -124,7 +124,7 @@ describe('describeEvent', () => {
         surprise: { epsActual: 1.5, epsEstimate: 1.6, revenueActual: 90_000_000_000 },
       },
     });
-    expect(actualOnly.caption).toBe('Miss · Rev $90B');
+    expect(actualOnly.caption).toBe('Miss · $90.0B');
     expect(actualOnly.figures.some(({ label }) => label === 'revenue estimate')).toBe(false);
   });
 });

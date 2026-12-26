@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { displayName, displaySymbol, kindOf, newsNames } from '../src/logic/assets';
+import { displayName, displaySymbol, headerLabel, kindOf, newsNames } from '../src/logic/assets';
 import { searchCommodities } from '../src/data/yahoo';
 
 it('maps Yahoo instrument types and display names', () => {
@@ -11,6 +11,8 @@ it('maps Yahoo instrument types and display names', () => {
   expect(displaySymbol('AAPL')).toBe('AAPL');
   expect(displayName('GC=F', 'Gold Feb 27')).toBe('Gold');
   expect(displayName('BTC-USD', 'Bitcoin USD')).toBe('Bitcoin');
+  expect(headerLabel('^GSPC')).toBe('S&P 500');
+  expect(headerLabel('AAPL', 'Apple Inc.')).toBe('Apple Inc.');
 });
 
 it('uses the names headlines use for a company, fund or commodity', () => {

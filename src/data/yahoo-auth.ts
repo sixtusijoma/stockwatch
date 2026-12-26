@@ -36,6 +36,20 @@ async function yahooSession(): Promise<{ cookie: string; crumb: string }> {
   return session;
 }
 
+export async function yahooQuote<T>(symbols: string[], retry: boolean): Promise<T> {
+  const { cookie, crumb } = await yahooSession();
+  const url = `${HOST}/v7/finance/quote?symbols=${symbols.map(encodeURIComponent).join(',')}&overnightPrice=true&crumb=${encodeURIComponent(crumb)}`;
+  try {
+    return await getJson<T>(url, cookie ? { ...YAHOO_HEADERS, Cookie: cookie } : YAHOO_HEADERS);
+  } catch (error) {
+    if (retry && error instanceof HttpError && (error.status === 401 || error.status === 404)) {
+      session = null;
+      if (error.status === 401) return yahooQuote(symbols, false);
+    }
+    throw error;
+  }
+}
+
 export async function yahooSummary<T>(symbol: string, modules: string, retry: boolean): Promise<T> {
   const { cookie, crumb } = await yahooSession();
   const url = `${HOST}/v10/finance/quoteSummary/${encodeURIComponent(symbol)}?modules=${modules}&crumb=${encodeURIComponent(crumb)}`;

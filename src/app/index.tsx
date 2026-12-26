@@ -6,9 +6,12 @@ import { FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-nat
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMarketHeader, useWatchRows } from '../data/queries';
 import { rowView } from '../logic/watch-row';
+import { headerEditorReducer } from '../logic/header-editor';
+import { useLiveWatch } from '../state/live';
 import { IDLE_ROW, listSheetReducer, rowTouchReducer } from '../state/screen-state';
 import { useSaved } from '../state/store';
 import { Button, IconButton, Notice } from '../ui/controls';
+import { HeaderEditor } from '../ui/header-editor';
 import { MarketHeader } from '../ui/market-header';
 import { NewListForm } from '../ui/new-list-form';
 import { Screen } from '../ui/screen';
@@ -20,11 +23,14 @@ import { WatchRowItem } from '../ui/watch-row';
 export default function WatchlistScreen() {
   const colors = useColors();
   const { bottom } = useSafeAreaInsets();
-  const { activeList, dispatch } = useSaved();
+  const { saved, activeList, dispatch } = useSaved();
   const [sheet, dispatchSheet] = useReducer(listSheetReducer, 'none');
+  const [headerEditor, dispatchHeader] = useReducer(headerEditorReducer, 'closed');
   const [touch, dispatchTouch] = useReducer(rowTouchReducer, IDLE_ROW);
   const rows = useWatchRows(activeList.symbols);
-  const header = useMarketHeader();
+  const header = useMarketHeader(saved.header);
+  useLiveWatch('watch', activeList.symbols);
+  useLiveWatch('header', saved.header);
   const pull = useMutation({
     mutationFn: () => Promise.all([rows.refetch(), header.refetch()]),
   });
@@ -68,7 +74,12 @@ export default function WatchlistScreen() {
         }
         ListHeaderComponent={
           <View>
-            <MarketHeader rows={header.data?.rows} session={header.data?.session} />
+            <MarketHeader
+              symbols={saved.header}
+              rows={header.data?.rows}
+              session={header.data?.session}
+              onEdit={() => dispatchHeader('open')}
+            />
             {rows.isError ? (
               <View style={styles.banner}>
                 <AppText color="muted" size={14} style={styles.grow}>
@@ -115,6 +126,7 @@ export default function WatchlistScreen() {
           <NewListForm symbols={[]} onCreated={() => dispatchSheet('close')} />
         </Sheet>
       )}
+      {headerEditor !== 'closed' && <HeaderEditor onClose={() => dispatchHeader('close')} />}
     </Screen>
   );
 }

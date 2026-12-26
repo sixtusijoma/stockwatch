@@ -5,9 +5,12 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { GestureDetector, useCompetingGestures, usePanGesture, useTapGesture } from 'react-native-gesture-handler';
 import { displayName, displaySymbol } from '../logic/assets';
-import { formatPercent, formatPrice } from '../logic/format';
+import { formatPercent, formatQuote } from '../logic/format';
 import type { RowView, WatchRow } from '../logic/watch-row';
+import { useLiveQuote } from '../state/live';
 import { REMOVE_WIDTH, ROW_HEIGHT, type RowTouch } from '../state/screen-state';
+import { ExtendedChip } from './extended-line';
+import { FlashingPrice } from './flashing-price';
 import { Sparkline } from './sparkline';
 import { AppText } from './text';
 import { GUTTER, useColors } from './theme';
@@ -123,19 +126,19 @@ export function WatchRowItem({
   );
 }
 
-function RowPrice({ quote, points }: WatchRow) {
+function RowPrice({ quote: raw, points }: WatchRow) {
+  const quote = useLiveQuote(raw);
   const colors = useColors();
   const color = quote.change < 0 ? colors.down : colors.up;
   return (
     <>
       <Sparkline points={points} baseline={quote.price - quote.change} color={color} />
       <View style={styles.price}>
-        <AppText size={16} weight="medium">
-          {formatPrice(quote.price)}
-        </AppText>
+        <FlashingPrice value={quote.price} format={(value) => formatQuote(quote.kind, value)} size={16} />
         <AppText size={13} weight="medium" style={{ color }}>
           {formatPercent(quote.changePct)}
         </AppText>
+        <ExtendedChip quote={quote} />
       </View>
     </>
   );
