@@ -1,90 +1,118 @@
 # StockWatch
 
-A phone app for following US stocks, ETFs, crypto and major commodities. Watchlists are saved on the
-phone. All data comes from free public sources, with no accounts or keys.
+StockWatch is a dark-mode iPhone watchlist for US stocks, ETFs, crypto and commodities, with live price ticks, extended-hours quotes, and charts that show valuation, money supply and market events in one place.
 
-- A Yahoo Finance-style header of indexes, commodities, bitcoin and the euro, with whether US markets are open. Edit the strip to add, remove or reorder symbols
-- Live prices with a chart you can drag to inspect, from one day to all time. Ticks flash only the digits that changed, and stocks show pre-market, after-hours and overnight prints
-- Trailing P/E over time for US companies, worked out from their SEC filings, with current Forward P/E beside it
-- A global M2 line over any chart of about six months or longer
-- Fed decisions, earnings, CPI, core PCE, jobs, GDP and PPI, drawn as vertical lines on the day each came out
-- "Why it's moving": the headline behind an unusually large move, shown only when one clearly explains it
+<img src="docs/screenshots/watchlist.png" alt="StockWatch watchlist with the market header" width="250">
 
-## Run it on an iPhone
+## Why I made this
 
-You need Node 22.13 or newer on your computer, and the phone on the same Wi-Fi.
+I wanted one fast, dark-mode mobile watchlist for stocks, ETFs, crypto and commodities. I wanted live price ticks, extended-hours quotes, P/E and Global M2 overlays, and markers for macro and earnings events on the chart, without ads or clutter. StockWatch puts all of that on one screen.
 
-1. Install **Expo Go** from the App Store.
-2. On the computer:
+## What it does
+
+- **Watchlists.** Keep several lists of stocks, ETFs, crypto and commodities. Swipe a row to remove it, long press to reorder, or use Edit list to rename, reorder and remove. Lists are saved on the phone.
+- **Customizable market header.** A strip of indexes, commodities, bonds, bitcoin and currencies sits above the list, with whether US markets are open. Tap Edit to add, remove or drag-reorder the symbols in it.
+- **Live price ticks.** Prices stream over Yahoo Finance's WebSocket. When a price changes, only the digits that changed flash green or red, then fade back over about a second.
+- **Extended hours.** Stocks show pre-market, after-hours and overnight prices and changes under the regular price, and the 1D chart includes extended hours.
+- **Charts from 1D to ALL.** Drag across a chart to inspect any point. Switch between Price and Trailing P/E, and overlay Global M2 on charts of about six months or longer. The current Forward P/E is shown next to trailing P/E.
+- **Event markers.** Fed decisions, earnings, CPI, core PCE, jobs, GDP and PPI are drawn as vertical lines on the day each came out. Tap a line for details, including earnings beat or miss with revenue in compact figures like `$143.8B vs $138.4B est.`
+- **Why it's moving.** When a stock makes an unusually large move and a headline clearly explains it, the app shows that headline.
+- **One price everywhere.** The watchlist, market header and detail page read from one shared live price store, so the same symbol shows the same price on every screen.
+- **Search.** Find stocks, ETFs, crypto and commodities by symbol or name.
+
+## How it works
+
+StockWatch is an Expo app written in TypeScript. It needs no account and no API keys. Prices come from Yahoo Finance: live ticks arrive over a WebSocket, and HTTP requests fill in quotes, charts and sparklines, and act as a fallback when the socket is not connected. Every price goes into a shared live price book that only accepts a newer timestamp, so a slower response never overwrites a fresher tick.
+
+Trailing P/E is worked out from diluted EPS in SEC EDGAR filings. Forward P/E comes from analyst estimates. Earnings, Fed decisions and macro releases come from SEC filings, the Federal Reserve, FRED and ALFRED, and Global M2 combines money supply figures for the US, euro area, Japan and China. React Query caches these downloads, and Expo Router screens draw the lists and SVG charts.
+
+```mermaid
+flowchart LR
+  WS[Yahoo Finance WebSocket] --> Book[Shared live price book]
+  HTTP[Yahoo Finance HTTP quotes, charts, spark] --> Book
+  HTTP --> RQ[React Query cache]
+  SEC[SEC EDGAR] --> RQ
+  MACRO[Fed, FRED, ALFRED macro releases] --> RQ
+  M2[Global M2 feeds] --> RQ
+  Book --> Screens[Expo Router screens]
+  RQ --> Screens
+  Screens --> Charts[SVG charts and event markers]
+```
+
+All data comes from free public sources. Yahoo's prices can lag the exchange by up to 15 minutes, and its endpoints are unofficial and could change.
+
+## Screenshots
+
+<table>
+  <tr>
+    <td><img src="docs/screenshots/live-tick-flash.png" alt="Changed digits flashing green on a live tick" width="250"></td>
+    <td><img src="docs/screenshots/events.png" alt="One-year chart with Fed decision and earnings lines" width="250"></td>
+    <td><img src="docs/screenshots/pe-m2.png" alt="Trailing P/E chart with the Global M2 overlay" width="250"></td>
+    <td><img src="docs/screenshots/earnings.png" alt="Earnings details with compact revenue figures" width="250"></td>
+  </tr>
+  <tr>
+    <td align="center">Live tick flash</td>
+    <td align="center">Fed and earnings events</td>
+    <td align="center">Trailing P/E with Global M2</td>
+    <td align="center">Earnings beat or miss</td>
+  </tr>
+</table>
+
+## What you need
+
+- Node 22.13 or newer
+- npm
+- **Expo Go** on your iPhone, from the App Store. The app uses Expo SDK 58, the version the App Store's Expo Go runs.
+- Optional: the EAS CLI, only if you want to publish updates with EAS Update
+
+## Getting started
+
+1. Clone the repo and install dependencies:
 
    ```bash
    git clone https://github.com/sixtusijoma/stockwatch.git
    cd stockwatch
    npm install
+   ```
+
+2. Start the development server:
+
+   ```bash
    npx expo start
    ```
 
-3. Open the iPhone's Camera, point it at the QR code in the terminal, and tap the Expo Go banner.
+3. Open the iPhone's Camera, point it at the QR code in the terminal, and tap the Expo Go banner. The phone and computer should be on the same Wi-Fi.
 
-If the phone can't reach the computer, which is common on office and guest Wi-Fi, stop the server and
-run `npx expo start --tunnel` instead. Accept the offer to install `@expo/ngrok`.
+If the phone can't reach the computer, which is common on office and guest Wi-Fi, stop the server and run `npx expo start --tunnel` instead. Accept the offer to install `@expo/ngrok`.
 
-The app uses Expo SDK 58, which is the version the App Store's Expo Go runs.
-
-## Run it in a browser
+### Run it in a browser
 
 ```bash
 npm run web
 ```
 
-Browsers refuse direct requests to most of these data sources, so the development server relays them
-through `scripts/dev-proxy.js`. The phone app calls the sources directly and never uses the relay.
+Browsers refuse direct requests to most of these data sources, so the development server relays them through `scripts/dev-proxy.js`. The phone app calls the sources directly and never uses the relay.
 
-## Where the data comes from
-
-| Data | Source |
-| --- | --- |
-| Prices, charts, search, live ticks, extended hours | Yahoo Finance |
-| Trailing P/E | Diluted EPS in SEC filings, adjusted for splits |
-| Forward P/E | Yahoo Finance analyst estimates, with StockAnalysis as a fallback. Current figure only |
-| Earnings dates | SEC 8-K filings that report results |
-| Earnings beat or miss, revenue | Yahoo Finance quarterly results; StockAnalysis for older revenue; Finviz when it still publishes the revenue consensus |
-| Fed decisions | Federal Reserve calendar, and target rates from FRED |
-| CPI, core PCE, jobs, GDP, PPI | ALFRED, with figures as first released |
-| M2 | Federal Reserve, European Central Bank, Bank of Japan, and People's Bank of China figures republished by Eastmoney |
-| Exchange rates for M2 | FRED |
-| News | Yahoo Finance, Google News and SEC 8-K filings |
-
-### What it can't show
-
-- **P/E history for ETFs, crypto and commodities.** Funds have no free EPS history, and the others have no earnings.
-- **A Forward P/E chart.** Free sources publish today’s Forward P/E, and some publish yearly snapshots, but not a continuous history that can sit on this chart. The P/E chart is trailing P/E.
-- **P/E for most foreign companies, and some with several share classes** such as Visa and Berkshire
-  Hathaway. Their SEC data has no quarterly diluted EPS.
-- **P/E while a company's last four quarters add up to a loss.** The chart leaves a gap.
-- **P/E on the day of an earnings release.** It changes when the 10-Q or 10-K is filed, which can be weeks later.
-- **Money supply for the whole world.** The M2 line covers the US, euro area, Japan and China, from 2008.
-- **Older events.** Fed, CPI, jobs and GDP markers start in 1994, core PCE in 2000 and PPI in 2014.
-
-Yahoo's prices can lag the exchange by up to 15 minutes. Its endpoints are unofficial and could change.
 The app is built for iPhone. On Android, the SEC and Google News refuse requests from Expo Go.
 
-## Development
+## Project structure
+
+- `src/app`: screens (watchlist, asset detail, edit list, search)
+- `src/ui`: components, including the charts, market header and flashing prices
+- `src/state`: saved watchlists and chart settings, and the live price store
+- `src/data`: downloads and the live stream from each source
+- `src/logic`: calculations, with no network or UI
+- `e2e`: phone-sized Playwright tests and recorded market data
+- `scripts`: the web relay, coverage report and macro history refresh
+
+## Tests
 
 ```bash
-npm test                # unit tests
-npm run test:coverage   # unit tests plus every app source file, including untested ones
-npm run test:e2e        # phone-sized Playwright tests against recorded market data
-npm run test:coverage:full  # unit and end-to-end coverage together; prints line % and branch %
-npm run typecheck
-npm run lint
-npm run macro:update    # refreshes the release history shipped in src/data/macro-history.json
+npm test                    # unit tests
+npm run test:coverage       # unit tests plus every app source file, including untested ones
+npm run test:e2e            # phone-sized Playwright tests against recorded market data
+npm run test:coverage:full  # unit and end-to-end coverage together
+npm run typecheck           # tsc --noEmit
+npm run lint                # eslint . --max-warnings 0
+npm run macro:update        # optional: refreshes the release history in src/data/macro-history.json
 ```
-
-The app downloads releases newer than the shipped history by itself, so `macro:update` is optional.
-
-- `src/app` – screens
-- `src/ui` – components
-- `src/state` – saved watchlists and chart settings, and the reducers behind sheets, dragging and deleting
-- `src/data` – downloads from each source
-- `src/logic` – calculations, with no network or UI
