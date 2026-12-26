@@ -62,9 +62,10 @@ export function useLiveWatch(key: string, symbols: string[]) {
 /** Publishes this view's HTTP quote, then reads the shared latest price for the symbol. */
 export function useLiveQuote(quote: Quote): Quote {
   const live = use(LiveContext);
+  const publish = live?.publish;
   useEffect(() => {
-    live?.publish(quote);
-  }, [live, quote]);
+    publish?.(quote);
+  }, [publish, quote]);
 
   const shared = live ? quoteOf({ quotes: live.quotes, pending: {} }, quote.symbol) : undefined;
   if (!shared) return quote;

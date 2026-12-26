@@ -13,7 +13,7 @@ describe('changedDigits', () => {
     expect(changedDigits('$1.00', '$1.00')).toEqual({ stable: '$1.00', changed: '' });
   });
 
-  it('fades the flash back to the regular color over one second', () => {
+  it('fades the flash back to the regular price over one second', () => {
     expect(FLASH_MS).toBe(1000);
   });
 });

@@ -23,6 +23,38 @@ export function freshness(quote: Quote): number {
 
 const priced = (quote: Quote) => quote.at > 0 || quote.price !== 0;
 
+const samePrint = (a: Quote['preMarket'], b: Quote['preMarket']) =>
+  a === b ||
+  (!!a && !!b && a.price === b.price && a.change === b.change && a.changePct === b.changePct && a.at === b.at);
+
+const sameExtended = (a: Quote['extended'], b: Quote['extended']) =>
+  a === b || (!!a && !!b && a.session === b.session && samePrint(a, b));
+
+/** True when two quotes would render the same live price and metadata. */
+function sameQuote(a: Quote, b: Quote): boolean {
+  return (
+    a.symbol === b.symbol &&
+    a.name === b.name &&
+    a.kind === b.kind &&
+    a.exchange === b.exchange &&
+    a.price === b.price &&
+    a.change === b.change &&
+    a.changePct === b.changePct &&
+    a.at === b.at &&
+    a.isOpen === b.isOpen &&
+    a.dayLow === b.dayLow &&
+    a.dayHigh === b.dayHigh &&
+    a.yearLow === b.yearLow &&
+    a.yearHigh === b.yearHigh &&
+    a.volume === b.volume &&
+    a.marketState === b.marketState &&
+    samePrint(a.preMarket, b.preMarket) &&
+    samePrint(a.postMarket, b.postMarket) &&
+    samePrint(a.overnightMarket, b.overnightMarket) &&
+    sameExtended(a.extended, b.extended)
+  );
+}
+
 /** Keeps the newer print and fills metadata the older quote did not have. */
 function reconcile(current: Quote, incoming: Quote): Quote {
   const currentFresh = freshness(current);
@@ -57,7 +89,8 @@ function withPending(book: PriceBook, quote: Quote): PriceBook {
 export function publishQuote(book: PriceBook, quote: Quote): PriceBook {
   if (!priced(quote)) return book;
   const current = book.quotes[quote.symbol];
-  const next = current ? reconcile(current, quote) : quote;
+  const reconciled = current ? reconcile(current, quote) : quote;
+  const next = current && sameQuote(current, reconciled) ? current : reconciled;
   if (current === next && !book.pending[quote.symbol]) return book;
   return withPending(book, next);
 }

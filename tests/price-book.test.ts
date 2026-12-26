@@ -42,6 +42,9 @@ describe('price book', () => {
     expect(views(book).watchlist).toEqual(views(book).detail);
     expect(views(book).detail?.price).toBe(1587.25);
     expect(views(book).detail?.at).toBe(180);
+
+    const settled = book;
+    expect(publishQuote(settled, ether(1580, 120, 'stale spark'))).toBe(settled);
   });
 
   it('holds a tick that arrives before the first HTTP quote, then applies it', () => {
