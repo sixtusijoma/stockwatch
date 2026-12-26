@@ -22,6 +22,18 @@
       "expo-status-bar",
       "expo-web-browser",
       ["expo-splash-screen", { "image": "./assets/splash-icon.png", "imageWidth": 160, "backgroundColor": "#FFFFFF", "dark": { "backgroundColor": "#000000" } }]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "11a1fe7d-90c6-4ccb-a34e-9e27ebde072c"
+      }
+    },
+    "owner": "setwise-sixtus",
+    "runtimeVersion": {
+      "policy": "sdkVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/11a1fe7d-90c6-4ccb-a34e-9e27ebde072c"
+    }
   }
 }
