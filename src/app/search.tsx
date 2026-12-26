@@ -1,0 +1,158 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
+import * as Haptics from 'expo-haptics';
+import { router } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { FlatList, Pressable, SectionList, StyleSheet, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSymbolSearch, useTopCrypto } from '../data/queries';
+import { searchCommodities } from '../data/yahoo';
+import { displaySymbol, KIND_LABELS } from '../logic/assets';
+import { matchCrypto, searchView, type SearchHit } from '../logic/search';
+import { useSaved } from '../state/store';
+import { Button, IconButton, Loading, Notice } from '../ui/controls';
+import { leave } from '../ui/leave';
+import { Screen } from '../ui/screen';
+import { AppText } from '../ui/text';
+import { FONTS, GUTTER, useColors } from '../ui/theme';
+
+const suggest = (kind: SearchHit['kind'], exchange: string, names: Record<string, string>): SearchHit[] =>
+  Object.entries(names).map(([symbol, name]) => ({ symbol, name, kind, exchange }));
+
+const SUGGESTIONS = [
+  { title: 'Stocks', data: suggest('stock', 'NASDAQ', { TSLA: 'Tesla, Inc.', META: 'Meta Platforms, Inc.', GOOGL: 'Alphabet Inc.' }) },
+  { title: 'ETFs', data: suggest('etf', 'NYSEArca', { VTI: 'Vanguard Total Stock Market', GLD: 'SPDR Gold Shares', IWM: 'iShares Russell 2000' }) },
+  { title: 'Crypto', data: suggest('crypto', 'Crypto', { 'BTC-USD': 'Bitcoin', 'ETH-USD': 'Ethereum', 'SOL-USD': 'Solana' }) },
+  { title: 'Commodities', data: ['gold', 'silver', 'natural gas', 'copper'].flatMap(searchCommodities) },
+];
+
+const TYPING_PAUSE_MS = 180;
+
+function useSettled(value: string): string {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(value), TYPING_PAUSE_MS);
+    return () => clearTimeout(timer);
+  }, [value]);
+  return settled;
+}
+
+export default function SearchScreen() {
+  const colors = useColors();
+  const { bottom } = useSafeAreaInsets();
+  const { activeList } = useSaved();
+  const [text, setText] = useState('');
+  const query = useSettled(text.trim());
+  const remote = useSymbolSearch(query);
+  const { data: coins = [] } = useTopCrypto();
+
+  const isSettled = query === text.trim();
+  const view = searchView(
+    text,
+    [...searchCommodities(text.trim()), ...matchCrypto(text, coins)],
+    isSettled ? remote : { status: 'pending' },
+  );
+  const listProps = {
+    keyboardShouldPersistTaps: 'handled',
+    keyExtractor: (hit: SearchHit) => hit.symbol,
+    renderItem: ({ item }: { item: SearchHit }) => <Hit hit={item} />,
+    contentContainerStyle: { paddingBottom: bottom + 24 },
+  } as const;
+
+  return (
+    <Screen>
+      <View style={styles.header}>
+        <View style={[styles.field, { backgroundColor: colors.fill }]}>
+          <Ionicons name="search" size={18} color={colors.muted} />
+          <TextInput
+            autoFocus
+            autoCapitalize="none"
+            autoCorrect={false}
+            accessibilityLabel="Search symbols"
+            placeholder="Name or symbol"
+            placeholderTextColor={colors.muted}
+            returnKeyType="search"
+            value={text}
+            onChangeText={setText}
+            style={[styles.input, { color: colors.text }]}
+          />
+          {text !== '' && (
+            <Pressable accessibilityRole="button" accessibilityLabel="Clear search" hitSlop={10} onPress={() => setText('')}>
+              <Ionicons name="close-circle" size={18} color={colors.muted} />
+            </Pressable>
+          )}
+        </View>
+        <Pressable accessibilityRole="button" hitSlop={8} onPress={leave}>
+          <AppText weight="semibold">Done</AppText>
+        </Pressable>
+      </View>
+      <AppText size={13} color="muted" style={styles.context}>
+        Adding to {activeList.name}
+      </AppText>
+
+      {view.kind === 'suggestions' && (
+        <SectionList
+          {...listProps}
+          sections={SUGGESTIONS}
+          stickySectionHeadersEnabled={false}
+          renderSectionHeader={({ section }) => (
+            <AppText size={18} weight="bold" style={styles.section}>
+              {section.title}
+            </AppText>
+          )}
+        />
+      )}
+      {view.kind === 'results' && <FlatList {...listProps} data={view.hits} />}
+      {view.kind === 'searching' && <Loading />}
+      {view.kind === 'empty' && (
+        <Notice title={`No matches for “${text.trim()}”`} detail="Search covers US stocks and ETFs, crypto and major commodities." />
+      )}
+      {view.kind === 'failed' && (
+        <Notice title="Search didn’t load" detail="Check your connection.">
+          <Button label="Try again" onPress={() => void remote.refetch()} />
+        </Notice>
+      )}
+    </Screen>
+  );
+}
+
+function Hit({ hit }: { hit: SearchHit }) {
+  const colors = useColors();
+  const { activeList, dispatch } = useSaved();
+  const isAdded = activeList.symbols.includes(hit.symbol);
+  const toggle = () => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    dispatch({ type: 'toggleSymbol', id: activeList.id, symbol: hit.symbol });
+  };
+  return (
+    <View style={styles.hit}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Open ${hit.name}`}
+        style={styles.hitText}
+        onPress={() => router.push({ pathname: '/asset/[symbol]', params: { symbol: hit.symbol } })}>
+        <AppText size={16} weight="semibold">
+          {displaySymbol(hit.symbol)}
+        </AppText>
+        <AppText size={13} color="muted" numberOfLines={1}>
+          {[hit.name, hit.kind === 'stock' ? hit.exchange : KIND_LABELS[hit.kind]].join(' · ')}
+        </AppText>
+      </Pressable>
+      <IconButton
+        icon={isAdded ? 'checkmark-circle' : 'add-circle-outline'}
+        color={isAdded ? colors.up : colors.text}
+        label={isAdded ? `Remove ${hit.name}` : `Add ${hit.name}`}
+        onPress={toggle}
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  header: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: GUTTER, paddingTop: 6 },
+  field: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, height: 44, borderRadius: 22, paddingHorizontal: 14 },
+  input: { flex: 1, minWidth: 0, height: 44, fontSize: 16, fontFamily: FONTS.medium, outlineStyle: 'solid', outlineWidth: 0 },
+  context: { paddingHorizontal: GUTTER, paddingTop: 10, paddingBottom: 4 },
+  section: { paddingHorizontal: GUTTER, paddingTop: 18, paddingBottom: 4 },
+  hit: { flexDirection: 'row', alignItems: 'center', paddingLeft: GUTTER, paddingRight: 12, height: 62 },
+  hitText: { flex: 1, height: 62, justifyContent: 'center', gap: 2 },
+});

@@ -1,0 +1,60 @@
+import { describe, expect, it } from 'vitest';
+import { buildScale } from '../src/logic/chart-scale';
+import { categoriesFor, earningsMarkers, nearestMarker, placeMarkers, releaseMarkers, type PlacedMarker } from '../src/logic/markers';
+
+const cpi = (date: string) => releaseMarkers([{ kind: 'cpi', date, period: '2026-11-01', headline: 0.1, detail: 3 }]);
+const at = (iso: string) => ({ t: Date.parse(iso), v: 1 });
+
+describe('placeMarkers', () => {
+  const daily = ['2026-12-08T14:30Z', '2026-12-09T14:30Z', '2026-12-10T14:30Z', '2026-12-11T14:30Z'].map(at);
+  const place = (points: typeof daily, date: string, intraday: boolean) =>
+    placeMarkers(cpi(date), points, buildScale(points, 300), intraday)[0]?.x;
+
+  it('uses the bar of the release day, not the period it covers', () => {
+    expect(place(daily, '2026-12-10', false)).toBe(200);
+  });
+
+  it('drops releases outside the chart', () => {
+    expect(place(daily, '2026-12-07', false)).toBeUndefined();
+    expect(place(daily, '2026-12-14', false)).toBeUndefined();
+  });
+
+  it('puts an 8:30 AM release at the open of an intraday chart that starts later that day', () => {
+    const day = ['2026-12-10T14:30Z', '2026-12-10T17:30Z', '2026-12-10T21:00Z'].map(at);
+    expect(place(day, '2026-12-10', true)).toBe(0);
+  });
+
+  it('drops an afternoon decision until the chart reaches it', () => {
+    const morning = ['2026-12-09T14:30Z', '2026-12-09T15:30Z'].map(at);
+    const fomc = [{ ...cpi('2026-12-09')[0], category: 'fomc' as const }];
+    expect(placeMarkers(fomc, morning, buildScale(morning, 300), true)).toEqual([]);
+  });
+});
+
+it('offers earnings only for stocks', () => {
+  expect(categoriesFor('stock')).toContain('earnings');
+  expect(categoriesFor('etf')).not.toContain('earnings');
+  expect(categoriesFor('crypto')).not.toContain('earnings');
+});
+
+describe('earningsMarkers', () => {
+  const quarter = (end: string, value: number) => ({ start: '', end, value, filed: '' });
+  const quarters = [quarter('2025-09-27', 1.85), quarter('2025-12-27', 2.4), quarter('2026-06-27', 2.02), quarter('2026-09-26', 2.1)];
+
+  it('pairs a release with the quarter just ended and the one a year before', () => {
+    const [marker] = earningsMarkers([{ date: '2026-10-29', url: '' }], quarters);
+    expect(marker.event).toMatchObject({ earnings: { quarter: { value: 2.1 }, yearBefore: { value: 1.85 } } });
+  });
+
+  it('leaves EPS out when filings do not have the quarter', () => {
+    const [marker] = earningsMarkers([{ date: '2026-04-30', url: '' }], quarters);
+    expect(marker.event).toMatchObject({ earnings: { quarter: undefined } });
+  });
+});
+
+it('picks the nearest marker within reach', () => {
+  const markers = [10, 50].map((x) => ({ x }) as PlacedMarker);
+  expect(nearestMarker(markers, 35, 20)?.x).toBe(50);
+  expect(nearestMarker(markers, 100, 20)).toBeUndefined();
+  expect(nearestMarker([], 0, 20)).toBeUndefined();
+});

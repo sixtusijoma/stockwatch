@@ -1,0 +1,92 @@
+import type { ChartScale } from './chart-scale';
+import { newYorkDay, newYorkTime } from './format';
+import type { RateDecision, Release } from './macro';
+import type { QuarterlyEps } from './pe';
+import type { AssetKind, GapPoint } from './types';
+
+const EVENT_CATEGORIES = ['fomc', 'earnings', 'cpi', 'pce', 'macro'] as const;
+export type EventCategory = (typeof EVENT_CATEGORIES)[number];
+
+export type EarningsEvent = {
+  date: string;
+  url: string;
+  /** The quarter these results cover, and the same quarter a year before, where filings have them. */
+  quarter?: QuarterlyEps;
+  yearBefore?: QuarterlyEps;
+};
+
+export type MarkerEvent =
+  | { type: 'fomc'; decision: RateDecision }
+  | { type: 'earnings'; earnings: EarningsEvent }
+  | { type: 'release'; release: Release };
+
+export type Marker = { id: string; category: EventCategory; date: string; event: MarkerEvent };
+
+/** A marker with its position on the current chart. */
+export type PlacedMarker = Marker & { x: number };
+
+export const categoriesFor = (kind: AssetKind): EventCategory[] =>
+  EVENT_CATEGORIES.filter((category) => category !== 'earnings' || kind === 'stock');
+
+export const fomcMarkers = (decisions: RateDecision[]): Marker[] =>
+  decisions.map((decision) => ({
+    id: `fomc-${decision.date}`,
+    category: 'fomc',
+    date: decision.date,
+    event: { type: 'fomc', decision },
+  }));
+
+const RELEASE_CATEGORY = { cpi: 'cpi', pce: 'pce', jobs: 'macro', gdp: 'macro', ppi: 'macro' } as const;
+
+export const releaseMarkers = (releases: Release[]): Marker[] =>
+  releases.map((release) => ({
+    id: `${release.kind}-${release.date}`,
+    category: RELEASE_CATEGORY[release.kind],
+    date: release.date,
+    event: { type: 'release', release },
+  }));
+
+const daysBetween = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / 86_400_000;
+
+export function earningsMarkers(releases: { date: string; url: string }[], quarters: QuarterlyEps[]): Marker[] {
+  return releases.map(({ date, url }) => {
+    const quarter = quarters.findLast(({ end }) => end < date && daysBetween(end, date) < 100);
+    const yearBefore = quarter && quarters.find(({ end }) => Math.abs(daysBetween(end, quarter.end) - 365) < 15);
+    return {
+      id: `earnings-${date}`,
+      category: 'earnings',
+      date,
+      event: { type: 'earnings', earnings: { date, url, quarter, yearBefore } },
+    };
+  });
+}
+
+/** Usual New York publication times, used only to position markers within intraday charts. */
+const USUAL_TIME: Record<EventCategory, string> = { fomc: '14:00', earnings: '12:00', cpi: '08:30', pce: '08:30', macro: '08:30' };
+
+const utcDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+
+/** Puts each marker at its release date and drops those outside the chart. */
+export function placeMarkers(markers: Marker[], points: GapPoint[], scale: ChartScale, intraday: boolean): PlacedMarker[] {
+  const first = points[0].t;
+  const barOfDay = new Map(points.map((point, i) => [utcDay(point.t), scale.xs[i]]));
+  const [firstDay, lastDay] = [newYorkDay(first), newYorkDay(points[points.length - 1].t)];
+
+  const position = ({ date, category }: Marker) => {
+    if (!intraday) return barOfDay.get(date) ?? scale.xAt(Date.parse(date));
+    // An 8:30 AM release on the chart's first day precedes the opening bell, so it sits at the open.
+    const t = newYorkTime(date, USUAL_TIME[category]);
+    return scale.xAt(date === firstDay ? Math.max(t, first) : t);
+  };
+
+  return markers.flatMap((marker) => {
+    if (marker.date < firstDay || marker.date > lastDay) return [];
+    const x = position(marker);
+    return x === null ? [] : [{ ...marker, x }];
+  });
+}
+
+export function nearestMarker(markers: PlacedMarker[], x: number, reach: number): PlacedMarker | undefined {
+  const [nearest] = [...markers].sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x));
+  return nearest && Math.abs(nearest.x - x) <= reach ? nearest : undefined;
+}

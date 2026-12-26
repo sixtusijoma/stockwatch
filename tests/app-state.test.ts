@@ -1,0 +1,86 @@
+import { describe, expect, it } from 'vitest';
+import { appReducer, STARTER, type AppAction, type AppState, type Saved } from '../src/state/app-state';
+
+const saved: Saved = {
+  ...STARTER,
+  lists: [
+    { id: 'a', name: 'A', symbols: ['X', 'Y', 'Z'] },
+    { id: 'b', name: 'B', symbols: [] },
+  ],
+  activeId: 'a',
+};
+const ready: AppState = { status: 'ready', saved };
+const run = (...actions: AppAction[]) => actions.reduce(appReducer, ready);
+const savedAfter = (...actions: AppAction[]) => {
+  const state = run(...actions);
+  if (state.status !== 'ready') throw new Error('expected ready');
+  return state.saved;
+};
+
+describe('reading storage', () => {
+  it('starts with the starter list only when nothing was saved', () => {
+    expect(appReducer({ status: 'loading' }, { type: 'loaded', saved: null })).toEqual({ status: 'ready', saved: STARTER });
+    expect(appReducer({ status: 'loading' }, { type: 'loaded', saved })).toEqual(ready);
+  });
+
+  it('retries from a failure', () => {
+    const failed = appReducer({ status: 'loading' }, { type: 'loadFailed' });
+    expect(failed).toEqual({ status: 'failed' });
+    expect(appReducer(failed, { type: 'reload' })).toEqual({ status: 'loading' });
+  });
+
+  it('ignores edits before lists are ready, and late storage results after', () => {
+    const edit: AppAction = { type: 'toggleSymbol', id: 'a', symbol: 'Q' };
+    expect(appReducer({ status: 'loading' }, edit)).toEqual({ status: 'loading' });
+    expect(appReducer({ status: 'failed' }, edit)).toEqual({ status: 'failed' });
+    expect(run({ type: 'loaded', saved: null })).toBe(ready);
+    expect(run({ type: 'loadFailed' })).toBe(ready);
+    expect(run({ type: 'reload' })).toBe(ready);
+  });
+});
+
+describe('watchlists', () => {
+  it('makes a new list active', () => {
+    const next = savedAfter({ type: 'createList', id: 'c', name: 'C', symbols: ['X'] });
+    expect(next.activeId).toBe('c');
+    expect(next.lists).toHaveLength(3);
+  });
+
+  it('always keeps an active list', () => {
+    expect(savedAfter({ type: 'deleteList', id: 'a' }).activeId).toBe('b');
+    expect(savedAfter({ type: 'deleteList', id: 'b' }).activeId).toBe('a');
+    expect(savedAfter({ type: 'deleteList', id: 'a' }, { type: 'deleteList', id: 'b' }).lists).toHaveLength(1);
+    expect(savedAfter({ type: 'selectList', id: 'gone' }).activeId).toBe('a');
+  });
+
+  it('adds, removes and reorders symbols in one list', () => {
+    const symbols = (...actions: AppAction[]) => savedAfter(...actions).lists[0].symbols;
+    expect(symbols({ type: 'toggleSymbol', id: 'a', symbol: 'Q' })).toEqual(['X', 'Y', 'Z', 'Q']);
+    expect(symbols({ type: 'toggleSymbol', id: 'a', symbol: 'Y' })).toEqual(['X', 'Z']);
+    expect(symbols({ type: 'moveSymbol', id: 'a', symbol: 'Z', by: -1 })).toEqual(['X', 'Z', 'Y']);
+    expect(symbols({ type: 'moveSymbol', id: 'a', symbol: 'X', by: -1 })).toEqual(['X', 'Y', 'Z']);
+    expect(symbols({ type: 'moveSymbol', id: 'a', symbol: 'Z', by: 1 })).toEqual(['X', 'Y', 'Z']);
+    expect(symbols({ type: 'moveSymbol', id: 'a', symbol: 'Q', by: 1 })).toEqual(['X', 'Y', 'Z']);
+  });
+
+  it('refuses to delete the last list', () => {
+    const only = { ...saved, lists: [saved.lists[0]], activeId: 'a' };
+    const state = appReducer({ status: 'ready', saved: only }, { type: 'deleteList', id: 'a' });
+    expect(state).toEqual({ status: 'ready', saved: only });
+  });
+
+  it('renames without touching the other list', () => {
+    expect(savedAfter({ type: 'renameList', id: 'b', name: 'New' }).lists.map((list) => list.name)).toEqual(['A', 'New']);
+  });
+});
+
+it('remembers chart settings', () => {
+  const { chart } = savedAfter(
+    { type: 'setMode', mode: 'pe' },
+    { type: 'setTimeframe', timeframe: '5Y' },
+    { type: 'toggleM2' },
+    { type: 'toggleEvents', category: 'cpi' },
+    { type: 'toggleEvents', category: 'fomc' },
+  );
+  expect(chart).toEqual({ mode: 'pe', timeframe: '5Y', m2: true, events: ['earnings', 'cpi'] });
+});

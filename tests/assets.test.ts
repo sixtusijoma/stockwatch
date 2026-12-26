@@ -1,0 +1,24 @@
+import { expect, it } from 'vitest';
+import { displayName, displaySymbol, kindOf, newsNames } from '../src/logic/assets';
+import { searchCommodities } from '../src/data/yahoo';
+
+it('maps Yahoo instrument types and display names', () => {
+  expect(kindOf('EQUITY')).toBe('stock');
+  expect(kindOf('INDEX')).toBeUndefined();
+  expect(displaySymbol('BTC-USD')).toBe('BTC');
+  expect(displaySymbol('GC=F')).toBe('GC');
+  expect(displaySymbol('AAPL')).toBe('AAPL');
+  expect(displayName('GC=F', 'Gold Feb 27')).toBe('Gold');
+  expect(displayName('BTC-USD', 'Bitcoin USD')).toBe('Bitcoin');
+});
+
+it('uses the names headlines use for a company, fund or commodity', () => {
+  expect(newsNames('GOOGL', 'Alphabet Inc.')).toEqual(['Alphabet', 'Google']);
+  expect(newsNames('GC=F', 'Gold')).toEqual(['Gold']);
+  expect(newsNames('AAPL', 'Apple Inc.')).toEqual(['Apple']);
+});
+
+it('finds commodities by everyday names', () => {
+  expect(searchCommodities('gold').map((hit) => hit.symbol)).toContain('GC=F');
+  expect(searchCommodities('natgas')[0].symbol).toBe('NG=F');
+});

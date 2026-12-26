@@ -1,0 +1,110 @@
+import type { ChartMode } from '../logic/chart-view';
+import type { EventCategory } from '../logic/markers';
+import type { Timeframe } from '../logic/types';
+
+export type Watchlist = { id: string; name: string; symbols: string[] };
+
+export type ChartPrefs = {
+  mode: ChartMode;
+  timeframe: Timeframe;
+  m2: boolean;
+  events: EventCategory[];
+};
+
+/** Everything kept on the device. There is always at least one list, and `activeId` names one of them. */
+export type Saved = { lists: Watchlist[]; activeId: string; chart: ChartPrefs };
+
+/**
+ * Nothing can be edited until storage has been read. A failed read is its own state so that the
+ * starter list never overwrites lists that exist but could not be loaded.
+ */
+export type AppState = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; saved: Saved };
+
+export type SavedAction =
+  | { type: 'createList'; id: string; name: string; symbols: string[] }
+  | { type: 'renameList'; id: string; name: string }
+  | { type: 'deleteList'; id: string }
+  | { type: 'selectList'; id: string }
+  | { type: 'toggleSymbol'; id: string; symbol: string }
+  | { type: 'moveSymbol'; id: string; symbol: string; by: 1 | -1 }
+  | { type: 'setMode'; mode: ChartMode }
+  | { type: 'setTimeframe'; timeframe: Timeframe }
+  | { type: 'toggleM2' }
+  | { type: 'toggleEvents'; category: EventCategory };
+
+export type AppAction =
+  | { type: 'loaded'; saved: Saved | null }
+  | { type: 'loadFailed' }
+  | { type: 'reload' }
+  | SavedAction;
+
+export const STARTER: Saved = {
+  lists: [
+    {
+      id: 'starter',
+      name: 'Essentials',
+      symbols: ['AAPL', 'NVDA', 'MSFT', 'AMZN', 'SPY', 'QQQ', 'BTC-USD', 'ETH-USD', 'GC=F', 'CL=F'],
+    },
+  ],
+  activeId: 'starter',
+  chart: { mode: 'price', timeframe: '1D', m2: false, events: ['fomc', 'earnings'] },
+};
+
+export function appReducer(state: AppState, action: AppAction): AppState {
+  switch (action.type) {
+    case 'loaded':
+      return state.status === 'loading' ? { status: 'ready', saved: action.saved ?? STARTER } : state;
+    case 'loadFailed':
+      return state.status === 'loading' ? { status: 'failed' } : state;
+    case 'reload':
+      return state.status === 'failed' ? { status: 'loading' } : state;
+    default:
+      return state.status === 'ready' ? { status: 'ready', saved: savedReducer(state.saved, action) } : state;
+  }
+}
+
+function savedReducer(saved: Saved, action: SavedAction): Saved {
+  const updateList = (id: string, update: (list: Watchlist) => Watchlist): Saved => ({
+    ...saved,
+    lists: saved.lists.map((list) => (list.id === id ? update(list) : list)),
+  });
+  const updateChart = (chart: Partial<ChartPrefs>): Saved => ({ ...saved, chart: { ...saved.chart, ...chart } });
+
+  switch (action.type) {
+    case 'createList': {
+      const { id, name, symbols } = action;
+      return { ...saved, lists: [...saved.lists, { id, name, symbols }], activeId: id };
+    }
+    case 'renameList':
+      return updateList(action.id, (list) => ({ ...list, name: action.name }));
+    case 'deleteList': {
+      const lists = saved.lists.filter((list) => list.id !== action.id);
+      if (lists.length === 0) return saved;
+      return { ...saved, lists, activeId: saved.activeId === action.id ? lists[0].id : saved.activeId };
+    }
+    case 'selectList':
+      return saved.lists.some((list) => list.id === action.id) ? { ...saved, activeId: action.id } : saved;
+    case 'toggleSymbol':
+      return updateList(action.id, (list) => ({ ...list, symbols: toggle(list.symbols, action.symbol) }));
+    case 'moveSymbol':
+      return updateList(action.id, (list) => ({ ...list, symbols: move(list.symbols, action.symbol, action.by) }));
+    case 'setMode':
+      return updateChart({ mode: action.mode });
+    case 'setTimeframe':
+      return updateChart({ timeframe: action.timeframe });
+    case 'toggleM2':
+      return updateChart({ m2: !saved.chart.m2 });
+    case 'toggleEvents':
+      return updateChart({ events: toggle(saved.chart.events, action.category) });
+  }
+}
+
+const toggle = <T>(items: T[], item: T) =>
+  items.includes(item) ? items.filter((other) => other !== item) : [...items, item];
+
+function move(symbols: string[], symbol: string, by: 1 | -1): string[] {
+  const from = symbols.indexOf(symbol);
+  const to = from + by;
+  if (from === -1 || to < 0 || to >= symbols.length) return symbols;
+  return symbols.with(from, symbols[to]).with(to, symbol);
+}

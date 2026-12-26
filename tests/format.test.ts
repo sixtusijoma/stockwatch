@@ -1,0 +1,80 @@
+import { describe, expect, it } from 'vitest';
+import {
+  formatChange,
+  formatDateTime,
+  formatDay,
+  formatPercent,
+  formatPrice,
+  formatQuarter,
+  formatRatio,
+  formatTime,
+  newYorkDay,
+  newYorkTime,
+} from '../src/logic/format';
+
+describe('12-hour time', () => {
+  const at = (iso: string) => formatTime(Date.parse(iso), 'UTC');
+
+  it('shows midnight and noon as 12, not 0', () => {
+    expect(at('2026-12-26T00:05:00Z')).toBe('12:05 AM');
+    expect(at('2026-12-26T12:00:00Z')).toBe('12:00 PM');
+  });
+
+  it('switches to PM without 24-hour values', () => {
+    expect(at('2026-12-26T11:59:00Z')).toBe('11:59 AM');
+    expect(at('2026-12-26T13:07:00Z')).toBe('1:07 PM');
+    expect(at('2026-12-26T23:59:00Z')).toBe('11:59 PM');
+  });
+
+  it('follows daylight saving in New York', () => {
+    expect(formatTime(Date.parse('2026-07-01T20:00:00Z'), 'America/New_York')).toBe('4:00 PM');
+    expect(formatTime(Date.parse('2026-12-01T21:00:00Z'), 'America/New_York')).toBe('4:00 PM');
+  });
+
+  it('combines date and time', () => {
+    expect(formatDateTime(Date.parse('2026-12-24T18:00:01Z'), 'America/New_York')).toBe('Dec 24, 2026, 1:00 PM');
+  });
+});
+
+describe('dates', () => {
+  it('keeps a release date on its own calendar day', () => {
+    expect(formatDay('2026-12-10')).toBe('Dec 10, 2026');
+  });
+
+  it('reads the New York calendar day from a moment', () => {
+    expect(newYorkDay(Date.parse('2026-12-27T03:00:00Z'))).toBe('2026-12-26');
+  });
+
+  it('names quarters', () => {
+    expect(formatQuarter('2026-07-01')).toBe('Q3 2026');
+  });
+});
+
+describe('prices', () => {
+  it('uses cents above a dollar and significant digits below it', () => {
+    expect(formatPrice(3646.7)).toBe('$3,646.70');
+    expect(formatPrice(0.09015)).toBe('$0.09015');
+    expect(formatPrice(0.00000316)).toBe('$0.000003160');
+  });
+
+  it('gives a change the precision of its price', () => {
+    expect(formatChange(-0.0021, 0.8137)).toBe('−$0.0021');
+    expect(formatChange(3.24, 345.67)).toBe('+$3.24');
+  });
+
+  it('signs percentages', () => {
+    expect(formatPercent(7.312)).toBe('+7.31%');
+    expect(formatPercent(-0.5)).toBe('−0.50%');
+  });
+
+  it('drops the decimal on a P/E of 100 or more, and prices zero in cents', () => {
+    expect(formatRatio(100)).toBe('100x');
+    expect(formatRatio(32.69)).toBe('32.7x');
+    expect(formatPrice(0)).toBe('$0.00');
+  });
+
+  it('reads a New York morning in both standard and daylight time', () => {
+    expect(newYorkTime('2026-01-15', '08:30')).toBe(Date.parse('2026-01-15T13:30:00Z'));
+    expect(newYorkTime('2026-07-15', '08:30')).toBe(Date.parse('2026-07-15T12:30:00Z'));
+  });
+});

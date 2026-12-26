@@ -1,0 +1,71 @@
+const priceFormat = (digits: number) =>
+  new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency: 'USD',
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  });
+
+function priceDigits(value: number): number {
+  const size = Math.abs(value);
+  if (size >= 1 || size === 0) return 2;
+  return Math.min(10, 3 - Math.floor(Math.log10(size)));
+}
+
+export const formatPrice = (value: number) => priceFormat(priceDigits(value)).format(value);
+
+/** Signed change, using the precision of the price it belongs to. */
+export function formatChange(change: number, price: number): string {
+  const sign = change < 0 ? '−' : '+';
+  return sign + priceFormat(priceDigits(price)).format(Math.abs(change));
+}
+
+export function formatPercent(value: number): string {
+  return `${value < 0 ? '−' : '+'}${Math.abs(value).toFixed(2)}%`;
+}
+
+export const formatRatio = (value: number) => `${value.toFixed(value >= 100 ? 0 : 1)}x`;
+
+export function formatCompact(value: number): string {
+  return new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 2 }).format(value);
+}
+
+export const formatTrillions = (value: number) => `$${value.toFixed(1)}T`;
+
+/** 12-hour clock with AM/PM. Some engines put a narrow no-break space before AM/PM. */
+export function formatTime(ms: number, timeZone?: string): string {
+  return new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone })
+    .format(ms)
+    .replace(/\u202f/g, ' ');
+}
+
+export function formatDate(ms: number, timeZone?: string): string {
+  return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone }).format(ms);
+}
+
+export const formatDateTime = (ms: number, timeZone?: string) =>
+  `${formatDate(ms, timeZone)}, ${formatTime(ms, timeZone)}`;
+
+/** Formats a calendar date such as `2026-12-10` without shifting it across time zones. */
+export const formatDay = (day: string) => formatDate(Date.parse(day), 'UTC');
+
+export function formatMonth(day: string): string {
+  return new Intl.DateTimeFormat('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' }).format(Date.parse(day));
+}
+
+export function formatQuarter(day: string): string {
+  const date = new Date(day);
+  return `Q${Math.floor(date.getUTCMonth() / 3) + 1} ${date.getUTCFullYear()}`;
+}
+
+/** Calendar date in New York, where US markets, the Fed and the statistics agencies publish. */
+export function newYorkDay(ms: number): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(ms);
+}
+
+/** The moment of a New York wall-clock time such as `08:30`, in standard or daylight time. */
+export function newYorkTime(day: string, time: string): number {
+  const standard = Date.parse(`${day}T${time}:00-05:00`);
+  const hour = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: '2-digit', hourCycle: 'h23' });
+  return hour.format(standard) === time.slice(0, 2) ? standard : standard - 3_600_000;
+}
