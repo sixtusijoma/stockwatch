@@ -1,4 +1,9 @@
+import { isBtcQuoted } from './assets';
 import type { AssetKind } from './types';
+
+type QuoteUnit = { symbol: string; currency?: string };
+
+const btcRatio = (unit?: QuoteUnit) => !!unit && isBtcQuoted(unit.symbol, unit.currency);
 
 const priceFormat = (digits: number) =>
   new Intl.NumberFormat('en-US', {
@@ -16,8 +21,9 @@ function priceDigits(value: number): number {
 
 export const formatPrice = (value: number) => priceFormat(priceDigits(value)).format(value);
 
-/** Indexes, yields and FX are not dollar prices, so they keep Yahoo’s own precision. */
-export function formatQuote(kind: AssetKind, value: number): string {
+/** Indexes, yields, FX and BTC ratios are not dollar prices, so they keep Yahoo’s own precision. */
+export function formatQuote(kind: AssetKind, value: number, unit?: QuoteUnit): string {
+  if (btcRatio(unit)) return value.toFixed(6);
   if (kind === 'currency') return value.toFixed(4);
   if (kind === 'index') {
     const digits = Math.abs(value) < 20 ? 3 : 2;
@@ -57,8 +63,9 @@ export function formatMarketCapChange(change: number): string {
 }
 
 /** Signed change, using the precision of the price it belongs to. */
-export function formatChange(change: number, price: number): string {
+export function formatChange(change: number, price: number, unit?: QuoteUnit): string {
   const sign = change < 0 ? '−' : '+';
+  if (btcRatio(unit)) return sign + Math.abs(change).toFixed(6);
   return sign + priceFormat(priceDigits(price)).format(Math.abs(change));
 }
 

@@ -23,6 +23,8 @@ export type Quote = {
   name: string;
   kind: AssetKind;
   exchange: string;
+  /** Yahoo’s quote currency, such as `USD` or `BTC`. */
+  currency?: string;
   price: number;
   /** Change since the previous close; for crypto, over the last 24 hours. */
   change: number;

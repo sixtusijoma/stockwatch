@@ -88,7 +88,7 @@ function MarketCard({ symbol, row, onEdit }: { symbol: string; row?: WatchRow; o
         <View style={styles.sparkWait} />
       )}
       {row ? (
-        <FlashingPrice value={quote.price} format={(value) => formatQuote(quote.kind, value)} size={13} />
+        <FlashingPrice value={quote.price} format={(value) => formatQuote(quote.kind, value, quote)} size={13} />
       ) : (
         <AppText size={13} weight="medium">
           —

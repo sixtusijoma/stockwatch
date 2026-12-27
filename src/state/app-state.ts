@@ -13,7 +13,7 @@ export type ChartPrefs = {
 };
 
 /** Everything kept on the device. There is always at least one list, and `activeId` names one of them. */
-export type Saved = { lists: Watchlist[]; activeId: string; chart: ChartPrefs; header: string[] };
+export type Saved = { lists: Watchlist[]; activeId: string; chart: ChartPrefs; header: string[]; addedEthBtc?: boolean };
 
 /**
  * Nothing can be edited until storage has been read. A failed read is its own state so that the
@@ -47,17 +47,37 @@ export const STARTER: Saved = {
     {
       id: 'starter',
       name: 'Essentials',
-      symbols: ['AAPL', 'NVDA', 'MSFT', 'AMZN', 'SPY', 'QQQ', 'BTC-USD', 'ETH-USD', 'GC=F', 'CL=F'],
+      symbols: ['AAPL', 'NVDA', 'MSFT', 'AMZN', 'SPY', 'QQQ', 'BTC-USD', 'ETH-USD', 'ETH-BTC', 'GC=F', 'CL=F'],
     },
   ],
   activeId: 'starter',
   chart: { mode: 'price', timeframe: '1D', m2: false, events: ['fomc', 'earnings'] },
   header: [...MARKET_HEADER_SYMBOLS],
+  addedEthBtc: true,
 };
+
+/** Adds ETH-BTC once to an existing install. Later removals stay removed. */
+export function addEthBtcOnce(saved: Saved): Saved {
+  if (saved.addedEthBtc) return saved;
+  const target = saved.lists.find((list) => list.id === 'starter') ?? saved.lists.find((list) => list.id === saved.activeId);
+  return {
+    ...saved,
+    addedEthBtc: true,
+    lists: saved.lists.map((list) =>
+      list.id === target?.id && !list.symbols.includes('ETH-BTC') ? { ...list, symbols: [...list.symbols, 'ETH-BTC'] } : list,
+    ),
+  };
+}
 
 function hydrate(saved: Saved | null): Saved {
   if (!saved) return STARTER;
-  return { ...STARTER, ...saved, header: saved.header ?? STARTER.header, chart: { ...STARTER.chart, ...saved.chart } };
+  return addEthBtcOnce({
+    ...STARTER,
+    ...saved,
+    header: saved.header ?? STARTER.header,
+    chart: { ...STARTER.chart, ...saved.chart },
+    addedEthBtc: saved.addedEthBtc,
+  });
 }
 
 export function appReducer(state: AppState, action: AppAction): AppState {

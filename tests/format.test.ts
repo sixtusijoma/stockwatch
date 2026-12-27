@@ -84,6 +84,11 @@ describe('prices', () => {
     expect(formatQuote('index', 5.028)).toBe('5.028');
     expect(formatQuote('currency', 1.0704)).toBe('1.0704');
     expect(formatQuote('stock', 345.67)).toBe('$345.67');
+    expect(formatQuote('crypto', 0.031986, { symbol: 'ETH-BTC', currency: 'BTC' })).toBe('0.031986');
+    expect(formatQuote('crypto', 0.031986, { symbol: 'ETH-BTC' })).toBe('0.031986');
+    expect(formatChange(0.000083, 0.031986, { symbol: 'ETH-BTC', currency: 'BTC' })).toBe('+0.000083');
+    expect(formatChange(-0.000083, 0.031986, { symbol: 'ETH-BTC' })).toBe('−0.000083');
+    expect(formatQuote('crypto', 1584.43, { symbol: 'ETH-USD', currency: 'USD' })).toBe('$1,584.43');
     expect(formatRateRange(3.5, 3.75)).toBe('3.50–3.75%');
     expect(formatRateRange(4, 4)).toBe('4.00%');
     expect(formatRevenue(114_477_000_000)).toBe('$114.5B');

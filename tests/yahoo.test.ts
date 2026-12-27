@@ -95,6 +95,11 @@ describe('withMarketCap', () => {
     expect(withMarketCap({ ...quote, kind: 'index' }, { symbol: '^GSPC' })).toEqual({ ...quote, kind: 'index' });
     expect(withMarketCap(quote, undefined)).toBe(quote);
   });
+
+  it('does not treat a BTC ratio cap as a dollar market cap', () => {
+    const pair = { ...quote, symbol: 'ETH-BTC', name: 'Ethereum BTC', kind: 'crypto' as const, currency: 'BTC', price: 0.031986 };
+    expect(withMarketCap(pair, { symbol: 'ETH-BTC', marketCap: 3_911_450 })).toEqual(pair);
+  });
 });
 
 it('keeps the last download when a refresh fails', () => {

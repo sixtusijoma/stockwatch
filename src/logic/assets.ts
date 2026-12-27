@@ -53,6 +53,15 @@ export const headerLabel = (symbol: string, name?: string) => HEADER_NAMES[symbo
 
 export const kindOf = (instrumentType: string): AssetKind | undefined => INSTRUMENT_KINDS[instrumentType];
 
+/** Yahoo crypto pairs StockWatch follows: dollar coins and BTC ratios such as `ETH-BTC`. */
+export const isCryptoPair = (symbol: string) => symbol.endsWith('-USD') || symbol.endsWith('-BTC');
+
+/** BTC-quoted ratios are not dollar prices. Yahoo marks them `currency: 'BTC'`. */
+export const isBtcQuoted = (symbol: string, currency?: string) => currency === 'BTC' || symbol.endsWith('-BTC');
+
+/** Extra crypto pairs Yahoo's dollar screener does not list. */
+export const CRYPTO_PAIRS = [{ symbol: 'ETH-BTC', name: 'Ethereum BTC', kind: 'crypto' as const, exchange: 'Crypto' }];
+
 export const KIND_LABELS: Record<AssetKind, string> = {
   stock: 'Stock',
   etf: 'ETF',

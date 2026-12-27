@@ -14,7 +14,7 @@ import {
   type EventResult,
 } from '../../data/queries';
 import { endAtLastTrade, isIntraday, type PriceChart } from '../../data/yahoo';
-import { displaySymbol, KIND_LABELS } from '../../logic/assets';
+import { displaySymbol, isBtcQuoted, KIND_LABELS } from '../../logic/assets';
 import { buildScale } from '../../logic/chart-scale';
 import { chartView, type ChartMode } from '../../logic/chart-view';
 import { formatCompact, formatDateTime, formatMarketCap, formatQuote, formatRatio } from '../../logic/format';
@@ -144,6 +144,7 @@ function Asset({ quote: raw, day, quoteStale, refetchQuote, sheet, dispatchSheet
       marketCap: quote.marketCap,
       price: quote.price,
       intraday: isIntraday(timeframe),
+      btcQuoted: isBtcQuoted(quote.symbol, quote.currency),
     },
   );
   const chart = view.kind === 'ready' ? { ...view, scale: buildScale(view.points, width - END_DOT_ROOM, view.session) } : view;
@@ -317,8 +318,8 @@ function TimeframeTab({ label, selected, onPress }: { label: string; selected: b
   );
 }
 
-const range = (low: number | undefined, high: number | undefined, kind: Quote['kind']) =>
-  low === undefined || high === undefined ? 'n/a' : `${formatQuote(kind, low)} – ${formatQuote(kind, high)}`;
+const range = (low: number | undefined, high: number | undefined, quote: Quote) =>
+  low === undefined || high === undefined ? 'n/a' : `${formatQuote(quote.kind, low, quote)} – ${formatQuote(quote.kind, high, quote)}`;
 
 function Stats({
   quote,
@@ -336,10 +337,12 @@ function Stats({
   const forwardRatio =
     forward.data !== undefined ? (forward.data ? formatRatio(forward.data) : 'n/a') : forward.status === 'error' ? 'n/a' : '…';
   const rows = [
-    ['Day range', range(quote.dayLow, quote.dayHigh, kind)],
-    ['52-week range', range(quote.yearLow, quote.yearHigh, kind)],
+    ['Day range', range(quote.dayLow, quote.dayHigh, quote)],
+    ['52-week range', range(quote.yearLow, quote.yearHigh, quote)],
     ['Volume', volume ? formatCompact(volume) : 'n/a'],
-    ...(marketCap && Number.isFinite(marketCap) ? [['Market cap', formatMarketCap(marketCap)]] : []),
+    ...(marketCap && Number.isFinite(marketCap) && !isBtcQuoted(quote.symbol, quote.currency)
+      ? [['Market cap', formatMarketCap(marketCap)]]
+      : []),
     ...(kind === 'stock'
       ? [
           ['P/E, trailing 12 months', ratio],
@@ -365,7 +368,7 @@ function Stats({
         </View>
       ))}
       <AppText size={12} color="muted" style={styles.sources}>
-        {SOURCES[kind]}
+        {isBtcQuoted(quote.symbol, quote.currency) ? 'Prices from Yahoo Finance, quoted in bitcoin.' : SOURCES[kind]}
       </AppText>
     </View>
   );

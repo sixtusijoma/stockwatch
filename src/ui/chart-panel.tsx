@@ -58,9 +58,9 @@ export function ChartPanel({
     return (
       <View>
         <Headline
-          value={formatQuote(quote.kind, quote.price)}
+          value={formatQuote(quote.kind, quote.price, quote)}
           live={quote.price}
-          format={(next) => formatQuote(quote.kind, next)}
+          format={(next) => formatQuote(quote.kind, next, quote)}
           caption=" "
         />
         <ExtendedLine quote={quote} />
@@ -182,10 +182,10 @@ function ScrubbedHeadline({ view, quote, timeframe, m2, scrub }: HeadlineProps) 
     return (
       <>
         <Headline
-          value={formatQuote(quote.kind, value)}
+          value={formatQuote(quote.kind, value, quote)}
           live={isScrubbing ? undefined : quote.price}
-          format={(next) => formatQuote(quote.kind, next)}
-          delta={{ text: `${formatChange(change, value)} (${percent})`, isUp: change >= 0 }}
+          format={(next) => formatQuote(quote.kind, next, quote)}
+          delta={{ text: `${formatChange(change, value, quote)} (${percent})`, isUp: change >= 0 }}
           caption={suffix}
         />
         {!isScrubbing && <ExtendedLine quote={quote} />}

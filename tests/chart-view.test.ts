@@ -103,6 +103,13 @@ describe('market cap mode', () => {
     expect(chartView('cap', kind, pending, pending).kind).toBe('unavailable');
   });
 
+  it('is unavailable for a BTC ratio, whose Yahoo cap is not in dollars', () => {
+    expect(chartView('cap', 'crypto', pending, pending, { ...cap(3_911_450), btcQuoted: true })).toMatchObject({
+      kind: 'unavailable',
+      title: 'No market cap for this pair',
+    });
+  });
+
   it('draws an intraday chart from the current cap without waiting for filings', () => {
     const view = chartView('cap', 'stock', price, pending, cap(1200, { status: 'pending' }, true));
     expect(view).toMatchObject({ kind: 'ready', mode: 'cap', baseline: 950 });

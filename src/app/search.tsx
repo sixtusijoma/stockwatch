@@ -6,7 +6,7 @@ import { FlatList, Pressable, SectionList, StyleSheet, TextInput, View } from 'r
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSymbolSearch, useTopCrypto } from '../data/queries';
 import { searchCommodities } from '../data/yahoo';
-import { displaySymbol, KIND_LABELS, MARKET_HEADER } from '../logic/assets';
+import { CRYPTO_PAIRS, displaySymbol, isCryptoPair, KIND_LABELS, MARKET_HEADER } from '../logic/assets';
 import { matchCrypto, searchView, type SearchHit } from '../logic/search';
 import { useSaved } from '../state/store';
 import { Button, IconButton, Loading, Notice } from '../ui/controls';
@@ -21,7 +21,10 @@ const suggest = (kind: SearchHit['kind'], exchange: string, names: Record<string
 const SUGGESTIONS = [
   { title: 'Stocks', data: suggest('stock', 'NASDAQ', { TSLA: 'Tesla, Inc.', META: 'Meta Platforms, Inc.', GOOGL: 'Alphabet Inc.' }) },
   { title: 'ETFs', data: suggest('etf', 'NYSEArca', { VTI: 'Vanguard Total Stock Market', GLD: 'SPDR Gold Shares', IWM: 'iShares Russell 2000' }) },
-  { title: 'Crypto', data: suggest('crypto', 'Crypto', { 'BTC-USD': 'Bitcoin', 'ETH-USD': 'Ethereum', 'SOL-USD': 'Solana' }) },
+  {
+    title: 'Crypto',
+    data: suggest('crypto', 'Crypto', { 'BTC-USD': 'Bitcoin', 'ETH-USD': 'Ethereum', 'ETH-BTC': 'Ethereum BTC', 'SOL-USD': 'Solana' }),
+  },
   { title: 'Commodities', data: ['gold', 'silver', 'natural gas', 'copper'].flatMap(searchCommodities) },
 ];
 
@@ -50,7 +53,7 @@ export default function SearchScreen() {
   const isSettled = query === text.trim();
   const view = searchView(
     text,
-    [...searchCommodities(text.trim()), ...matchCrypto(text, coins)],
+    [...searchCommodities(text.trim()), ...matchCrypto(text, [...coins, ...CRYPTO_PAIRS])],
     isSettled ? remote : { status: 'pending' },
   );
   const listProps = {
@@ -102,7 +105,7 @@ export default function SearchScreen() {
                     data: MARKET_HEADER.map(({ symbol, name }) => ({
                       symbol,
                       name,
-                      kind: symbol.startsWith('^') ? ('index' as const) : symbol.endsWith('-USD') ? ('crypto' as const) : symbol.endsWith('=X') ? ('currency' as const) : ('commodity' as const),
+                      kind: symbol.startsWith('^') ? ('index' as const) : isCryptoPair(symbol) ? ('crypto' as const) : symbol.endsWith('=X') ? ('currency' as const) : ('commodity' as const),
                       exchange: '',
                     })),
                   },

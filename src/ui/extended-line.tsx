@@ -12,13 +12,13 @@ export function ExtendedLine({ quote }: { quote: Quote }) {
   if (!hours) return null;
   const color = hours.change < 0 ? colors.down : colors.up;
   return (
-    <View style={styles.line} accessibilityLabel={`${EXTENDED_LABELS[hours.session]} ${formatQuote(quote.kind, hours.price)}`}>
+    <View style={styles.line} accessibilityLabel={`${EXTENDED_LABELS[hours.session]} ${formatQuote(quote.kind, hours.price, quote)}`}>
       <AppText size={13} color="muted">
         {EXTENDED_LABELS[hours.session]}
       </AppText>
-      <FlashingPrice value={hours.price} format={(value) => formatQuote(quote.kind, value)} size={13} />
+      <FlashingPrice value={hours.price} format={(value) => formatQuote(quote.kind, value, quote)} size={13} />
       <AppText size={13} weight="medium" style={{ color }}>
-        {formatChange(hours.change, hours.price)} ({formatPercent(hours.changePct)})
+        {formatChange(hours.change, hours.price, quote)} ({formatPercent(hours.changePct)})
       </AppText>
     </View>
   );
@@ -29,7 +29,7 @@ export function ExtendedChip({ quote }: { quote: Quote }) {
   if (!hours) return null;
   return (
     <AppText size={11} color="muted" numberOfLines={1}>
-      {EXTENDED_SHORT[hours.session]} {formatQuote(quote.kind, hours.price)}
+      {EXTENDED_SHORT[hours.session]} {formatQuote(quote.kind, hours.price, quote)}
     </AppText>
   );
 }

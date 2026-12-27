@@ -37,6 +37,7 @@ function sameQuote(a: Quote, b: Quote): boolean {
     a.name === b.name &&
     a.kind === b.kind &&
     a.exchange === b.exchange &&
+    a.currency === b.currency &&
     a.price === b.price &&
     a.change === b.change &&
     a.changePct === b.changePct &&

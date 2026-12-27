@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { appReducer, STARTER, type AppAction, type AppState, type Saved } from '../src/state/app-state';
+import { addEthBtcOnce, appReducer, STARTER, type AppAction, type AppState, type Saved } from '../src/state/app-state';
 
 const saved: Saved = {
   ...STARTER,
@@ -8,6 +8,7 @@ const saved: Saved = {
     { id: 'b', name: 'B', symbols: [] },
   ],
   activeId: 'a',
+  addedEthBtc: true,
 };
 const ready: AppState = { status: 'ready', saved };
 const run = (...actions: AppAction[]) => actions.reduce(appReducer, ready);
@@ -90,6 +91,34 @@ describe('market header', () => {
     const { lists, activeId, chart } = STARTER;
     const loaded = appReducer({ status: 'loading' }, { type: 'loaded', saved: { lists, activeId, chart } as Saved });
     expect(loaded).toEqual({ status: 'ready', saved: STARTER });
+  });
+});
+
+describe('ETH-BTC migration', () => {
+  it('adds ETH-BTC once to an existing starter list', () => {
+    const previous: Saved = {
+      lists: [{ id: 'starter', name: 'Essentials', symbols: ['AAPL', 'ETH-USD'] }],
+      activeId: 'starter',
+      chart: STARTER.chart,
+      header: STARTER.header,
+    };
+    expect(addEthBtcOnce(previous).lists[0].symbols).toEqual(['AAPL', 'ETH-USD', 'ETH-BTC']);
+    const loaded = appReducer({ status: 'loading' }, { type: 'loaded', saved: previous });
+    expect(loaded.status === 'ready' && loaded.saved.lists[0].symbols).toEqual(['AAPL', 'ETH-USD', 'ETH-BTC']);
+    expect(loaded.status === 'ready' && loaded.saved.addedEthBtc).toBe(true);
+  });
+
+  it('leaves ETH-BTC off after the user removes it', () => {
+    const removed: Saved = {
+      lists: [{ id: 'starter', name: 'Essentials', symbols: ['AAPL', 'ETH-USD'] }],
+      activeId: 'starter',
+      chart: STARTER.chart,
+      header: STARTER.header,
+      addedEthBtc: true,
+    };
+    expect(addEthBtcOnce(removed)).toBe(removed);
+    const loaded = appReducer({ status: 'loading' }, { type: 'loaded', saved: removed });
+    expect(loaded.status === 'ready' && loaded.saved.lists[0].symbols).toEqual(['AAPL', 'ETH-USD']);
   });
 });
 

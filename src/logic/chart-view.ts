@@ -14,6 +14,8 @@ export type CapInput = {
   marketCap?: number;
   price: number;
   intraday: boolean;
+  /** BTC ratios have a Yahoo cap in bitcoin, which would render as a misleading dollar figure. */
+  btcQuoted?: boolean;
 };
 
 /** What the chart area shows. */
@@ -63,6 +65,11 @@ const NEGATIVE_EPS = {
 const NO_CAP = {
   title: 'Market cap isn’t available',
   reason: 'Yahoo has no market cap or share count for this symbol.',
+};
+
+const NO_RATIO_CAP = {
+  title: 'No market cap for this pair',
+  reason: 'A BTC ratio is priced in bitcoin, so a dollar market cap would not match the chart.',
 };
 
 const NO_CAP_PERIOD = {
@@ -117,6 +124,7 @@ function capRetry(price: Loadable<PriceData>, shares: Loadable<ShareCount[]>): C
 }
 
 function capView(kind: AssetKind, price: Loadable<PriceData>, cap: CapInput): ChartView {
+  if (cap.btcQuoted) return { kind: 'unavailable', ...NO_RATIO_CAP };
   if (NO_MARKET_CAP[kind]) return { kind: 'unavailable', ...NO_MARKET_CAP[kind]! };
 
   const prices = held(price);

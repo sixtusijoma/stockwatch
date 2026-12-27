@@ -295,6 +295,7 @@ it('keeps US stocks, dollar coins and indexes, and drops the rest of Yahoo searc
           { symbol: 'AAPL', quoteType: 'EQUITY', exchange: 'NMS', exchDisp: 'NASDAQ', longname: 'Apple Inc.' },
           { symbol: 'VOD', quoteType: 'EQUITY', exchange: 'LSE', exchDisp: 'London', shortname: 'Vodafone' },
           { symbol: 'BTC-USD', quoteType: 'CRYPTOCURRENCY', exchange: 'CCC', exchDisp: 'CCC', shortname: 'Bitcoin USD' },
+          { symbol: 'ETH-BTC', quoteType: 'CRYPTOCURRENCY', exchange: 'CCC', exchDisp: 'CCC', shortname: 'Ethereum BTC' },
           { symbol: 'BTC-EUR', quoteType: 'CRYPTOCURRENCY', exchange: 'CCC', exchDisp: 'CCC', shortname: 'Bitcoin EUR' },
           { symbol: 'GC=F', quoteType: 'FUTURE', exchange: 'CMX', exchDisp: 'COMEX', shortname: 'Gold' },
           { symbol: 'XYZ', quoteType: 'INDEX', exchange: 'NMS', exchDisp: 'NASDAQ' },
@@ -303,5 +304,5 @@ it('keeps US stocks, dollar coins and indexes, and drops the rest of Yahoo searc
     ),
   );
   const hits = await searchSymbols('a');
-  expect(hits.map((hit) => hit.symbol)).toEqual(['AAPL', 'BTC-USD', 'XYZ']);
+  expect(hits.map((hit) => hit.symbol)).toEqual(['AAPL', 'BTC-USD', 'ETH-BTC', 'XYZ']);
 });

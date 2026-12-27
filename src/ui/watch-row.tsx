@@ -134,7 +134,7 @@ function RowPrice({ quote: raw, points }: WatchRow) {
     <>
       <Sparkline points={points} baseline={quote.price - quote.change} color={color} />
       <View style={styles.price}>
-        <FlashingPrice value={quote.price} format={(value) => formatQuote(quote.kind, value)} size={16} />
+        <FlashingPrice value={quote.price} format={(value) => formatQuote(quote.kind, value, quote)} size={16} />
         <AppText size={13} weight="medium" style={{ color }}>
           {formatPercent(quote.changePct)}
         </AppText>

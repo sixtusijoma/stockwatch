@@ -39,6 +39,12 @@ it('reads recorded quotes, history, sparks and search', async () => {
   expect(bitcoin.quote.kind).toBe('crypto');
   expect(bitcoin.day.session).toBeUndefined();
 
+  const etherBtc = await fetchQuote('ETH-BTC');
+  expect(etherBtc.quote.kind).toBe('crypto');
+  expect(etherBtc.quote.currency).toBe('BTC');
+  expect(etherBtc.quote.marketCap).toBeUndefined();
+  expect(etherBtc.day.session).toBeUndefined();
+
   const year = await fetchHistory('AAPL', '1Y');
   expect(year.points.length).toBeGreaterThan(100);
   const all = await fetchHistory('AAPL', 'ALL');
@@ -52,6 +58,9 @@ it('reads recorded quotes, history, sparks and search', async () => {
   expect(hits.some((hit) => hit.symbol === 'AAPL')).toBe(true);
   const coins = await fetchTopCrypto();
   expect(coins.some((coin) => coin.symbol === 'BTC-USD')).toBe(true);
+  expect(coins.some((coin) => coin.symbol === 'ETH-BTC')).toBe(true);
+  expect((await searchSymbols('ETH-BTC')).some((hit) => hit.symbol === 'ETH-BTC')).toBe(true);
+  expect((await searchSymbols('eth-btc')).some((hit) => hit.symbol === 'ETH-BTC')).toBe(true);
 
   const header = await fetchMarketHeader();
   expect(header.rows['^GSPC']?.quote.kind).toBe('index');

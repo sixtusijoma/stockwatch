@@ -1,4 +1,4 @@
-import { COMMODITIES, displayName, kindOf, MARKET_HEADER_SYMBOLS } from '../logic/assets';
+import { COMMODITIES, CRYPTO_PAIRS, displayName, isBtcQuoted, isCryptoPair, kindOf, MARKET_HEADER_SYMBOLS } from '../logic/assets';
 import { extendedHoursOf } from '../logic/extended-hours';
 import { newYorkDay } from '../logic/format';
 import type { SessionHours } from '../logic/market-hours';
@@ -14,6 +14,7 @@ const SPARK_LIMIT = 20;
 
 type Meta = {
   symbol: string;
+  currency?: string;
   instrumentType: string;
   fullExchangeName: string;
   shortName?: string;
@@ -72,6 +73,7 @@ function readQuote(meta: Meta, intraday: Point[]): Quote {
     name: displayName(meta.symbol, meta.longName ?? meta.shortName ?? meta.symbol),
     kind,
     exchange: meta.fullExchangeName,
+    currency: meta.currency,
     price,
     change: price - previous,
     changePct: (price / previous - 1) * 100,
@@ -105,7 +107,7 @@ export type PriceChart = {
   splits: Split[];
 };
 
-const listedSession = (symbol: string) => !symbol.endsWith('-USD') && !symbol.endsWith('=F') && !symbol.endsWith('=X') && !symbol.startsWith('^');
+const listedSession = (symbol: string) => !isCryptoPair(symbol) && !symbol.endsWith('=F') && !symbol.endsWith('=X') && !symbol.startsWith('^');
 
 async function requestChart(symbol: string, range: string, interval: string, prepost = false): Promise<ChartResult> {
   const extra = prepost ? '&includePrePost=true' : '';
@@ -150,7 +152,7 @@ const positive = (value?: number) => (typeof value === 'number' && Number.isFini
 
 /** Attaches market cap and the share count that keeps it in step with live prices. */
 export function withMarketCap(quote: Quote, row?: YahooQuote): Quote {
-  if (!row) return quote;
+  if (!row || isBtcQuoted(quote.symbol, quote.currency)) return quote;
   const listed = positive(row.sharesOutstanding) ?? positive(row.impliedSharesOutstanding);
   const reported = positive(row.marketCap);
   const marketCap = reported ?? (listed ? listed * quote.price : undefined);
@@ -190,7 +192,7 @@ export async function fetchQuotes(symbols: string[]): Promise<Record<string, Yah
 }
 
 export async function fetchQuote(symbol: string): Promise<{ quote: Quote; day: PriceChart }> {
-  const isCrypto = symbol.endsWith('-USD');
+  const isCrypto = isCryptoPair(symbol);
   const prepost = listedSession(symbol);
   const [result, quotes] = await Promise.all([
     requestChart(symbol, isCrypto ? '2d' : '1d', '5m', prepost),
@@ -244,14 +246,14 @@ function thin(points: Point[]): Point[] {
  * bar's own close, so those start from the first bar's open.
  */
 function readBaseline(symbol: string, { meta, indicators }: ChartResult): number {
-  const tradesAroundTheClock = symbol.endsWith('-USD') || symbol.endsWith('=F');
+  const tradesAroundTheClock = isCryptoPair(symbol) || symbol.endsWith('=F');
   const open = indicators.quote[0].open?.find((value) => value != null);
   return tradesAroundTheClock && open ? open : meta.chartPreviousClose;
 }
 
 export async function fetchHistory(symbol: string, timeframe: Timeframe): Promise<PriceChart> {
   const { range, interval } = INTERVALS[timeframe];
-  const isCrypto = symbol.endsWith('-USD');
+  const isCrypto = isCryptoPair(symbol);
   const result = await requestChart(symbol, isCrypto && timeframe === '1W' ? '7d' : range, interval);
   const splits = Object.values(result.events?.splits ?? {}).map((split) => ({
     date: newYorkDay(split.date * 1000),
@@ -300,8 +302,8 @@ export type MarketHeader = { rows: Record<string, WatchRow>; session: SessionHou
 /** Header strip quotes, plus the S&P session windows used for the market-status line. */
 export async function fetchMarketHeader(symbols: string[] = [...MARKET_HEADER_SYMBOLS]): Promise<MarketHeader> {
   if (symbols.length === 0) return { rows: {}, session: null };
-  const crypto = symbols.filter((symbol) => symbol.endsWith('-USD'));
-  const listed = symbols.filter((symbol) => !symbol.endsWith('-USD'));
+  const crypto = symbols.filter(isCryptoPair);
+  const listed = symbols.filter((symbol) => !isCryptoPair(symbol));
   const [listedResults, cryptoResults, quotes] = await Promise.all([
     listed.length > 0 ? requestSparkResults(listed, '1d') : Promise.resolve([]),
     crypto.length > 0 ? requestSparkResults(crypto, '2d') : Promise.resolve([]),
@@ -325,8 +327,8 @@ export async function fetchMarketHeader(symbols: string[] = [...MARKET_HEADER_SY
 
 /** Quotes and one-day sparklines for a watchlist, keyed by symbol. */
 export async function fetchWatchRows(symbols: string[]): Promise<Record<string, WatchRow>> {
-  const crypto = symbols.filter((symbol) => symbol.endsWith('-USD')).sort();
-  const listed = symbols.filter((symbol) => !symbol.endsWith('-USD')).sort();
+  const crypto = symbols.filter(isCryptoPair).sort();
+  const listed = symbols.filter((symbol) => !isCryptoPair(symbol)).sort();
   const batches = (group: string[], range: string) =>
     Array.from({ length: Math.ceil(group.length / SPARK_LIMIT) }, (_, i) =>
       requestSparks(group.slice(i * SPARK_LIMIT, (i + 1) * SPARK_LIMIT), range),
@@ -357,9 +359,11 @@ export async function fetchTopCrypto(): Promise<SearchHit[]> {
   type Screener = { finance: { result: { quotes: { symbol: string; shortName: string }[] }[] } };
   const url = `${HOST}/v1/finance/screener/predefined/saved?scrIds=all_cryptocurrencies_us&count=150`;
   const { finance } = await getJson<Screener>(url);
-  return finance.result[0].quotes
+  const coins = finance.result[0].quotes
     .filter(({ symbol }) => symbol.endsWith('-USD'))
-    .map(({ symbol, shortName }) => ({ symbol, name: displayName(symbol, shortName), kind: 'crypto', exchange: 'Crypto' }));
+    .map(({ symbol, shortName }) => ({ symbol, name: displayName(symbol, shortName), kind: 'crypto' as const, exchange: 'Crypto' }));
+  const known = new Set(coins.map(({ symbol }) => symbol));
+  return [...coins, ...CRYPTO_PAIRS.filter(({ symbol }) => !known.has(symbol))];
 }
 
 export async function searchSymbols(query: string): Promise<SearchHit[]> {
@@ -370,7 +374,7 @@ export async function searchSymbols(query: string): Promise<SearchHit[]> {
     const kind = kindOf(hit.quoteType);
     if (!kind || kind === 'commodity') return [];
     if (kind !== 'index' && kind !== 'currency' && !US_EXCHANGES.has(hit.exchange)) return [];
-    if (kind === 'crypto' && !hit.symbol.endsWith('-USD')) return [];
+    if (kind === 'crypto' && !isCryptoPair(hit.symbol)) return [];
     const name = displayName(hit.symbol, hit.longname ?? hit.shortname ?? hit.symbol);
     return [{ symbol: hit.symbol, name, kind, exchange: kind === 'crypto' ? 'Crypto' : kind === 'index' ? 'Index' : kind === 'currency' ? 'FX' : hit.exchDisp }];
   });
