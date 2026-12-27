@@ -250,6 +250,24 @@ test('shows Forward P/E next to trailing P/E for a stock', async ({ page }) => {
   await expect(page.getByText(/Trailing P\/E ·/)).toBeVisible();
 });
 
+test('shows market cap on a stock and charts it across timeframes', async ({ page }) => {
+  await openApple(page);
+  await expect(page.getByText('Market cap', { exact: true })).toBeVisible();
+  await expect(page.getByText(/\$\d+(\.\d+)?T/)).toBeVisible();
+  await page.getByRole('tab', { name: 'Market Cap' }).click();
+  await expect(page.getByText(/Market cap ·/)).toBeVisible();
+  await page.getByRole('tab', { name: '1Y' }).click();
+  await expect(page.getByText(/Market cap · Past year/)).toBeVisible();
+  const chart = page.getByLabel(/Chart\. Drag to inspect/);
+  const box = await chart.boundingBox();
+  expect(box).toBeTruthy();
+  await page.mouse.move(box!.x + box!.width * 0.8, box!.y + box!.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box!.x + box!.width * 0.3, box!.y + box!.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await expect(page.getByLabel(/Chart\. Drag to inspect/)).toBeVisible();
+});
+
 test('explains a large move when news clearly accounts for it', async ({ page }) => {
   await replayMarket(page);
   await page.goto('/asset/MSTR');

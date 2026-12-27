@@ -48,6 +48,14 @@ export function formatRevenueLine(actual: number, estimate?: number): string {
   return estimate === undefined ? formatRevenue(actual) : `${formatRevenue(actual)} vs ${formatRevenue(estimate)} est.`;
 }
 
+/** Compact market cap, using the same figures as revenue: `$3.45T`, `$412.8B`, `$98.2M`. */
+export const formatMarketCap = formatRevenue;
+
+/** Signed compact change in market cap, such as `+$12.4B`. */
+export function formatMarketCapChange(change: number): string {
+  return `${change < 0 ? '−' : '+'}${formatRevenue(Math.abs(change))}`;
+}
+
 /** Signed change, using the precision of the price it belongs to. */
 export function formatChange(change: number, price: number): string {
   const sign = change < 0 ? '−' : '+';

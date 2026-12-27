@@ -45,6 +45,7 @@ async function main() {
   await page.getByRole('tab', { name: '1Y' }).click();
   await page.getByRole('tab', { name: '5Y' }).click();
   await page.getByRole('tab', { name: 'P/E' }).click();
+  await page.getByRole('tab', { name: 'Market Cap' }).click();
   await page.getByRole('button', { name: 'Global M2' }).click();
   await page.getByRole('button', { name: /Events/ }).click();
   for (const name of ['CPI', 'Core PCE', 'Jobs, GDP, PPI']) {

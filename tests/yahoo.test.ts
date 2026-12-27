@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { datePointsByClose, endAtLastTrade } from '../src/data/yahoo';
+import { datePointsByClose, endAtLastTrade, withMarketCap } from '../src/data/yahoo';
+import type { Quote } from '../src/logic/types';
 import { periodLabel, pointLabel } from '../src/logic/period';
 import { asLoadable } from '../src/logic/types';
 import { rowView, type WatchRow } from '../src/logic/watch-row';
@@ -60,6 +61,39 @@ describe('labels', () => {
     expect(periodLabel('1Y', quote, now)).toBe('Past year');
     expect(periodLabel('5Y', quote, now)).toBe('Past 5 years');
     expect(periodLabel('ALL', quote, now)).toBe('All time');
+  });
+});
+
+describe('withMarketCap', () => {
+  const quote: Quote = {
+    symbol: 'AAPL',
+    name: 'Apple Inc.',
+    kind: 'stock',
+    exchange: 'NasdaqGS',
+    price: 100,
+    change: 1,
+    changePct: 1,
+    at: 1,
+    isOpen: true,
+  };
+
+  it('prefers Yahoo’s market cap and derives shares from it', () => {
+    expect(withMarketCap(quote, { symbol: 'AAPL', marketCap: 5_000, sharesOutstanding: 40 })).toMatchObject({
+      marketCap: 5_000,
+      sharesOutstanding: 50,
+    });
+  });
+
+  it('builds a cap from shares when Yahoo omits the figure, as funds often do', () => {
+    expect(withMarketCap({ ...quote, symbol: 'SPY', kind: 'etf' }, { symbol: 'SPY', sharesOutstanding: 20 })).toMatchObject({
+      marketCap: 2_000,
+      sharesOutstanding: 20,
+    });
+  });
+
+  it('leaves indexes and quotes with no cap or shares unchanged', () => {
+    expect(withMarketCap({ ...quote, kind: 'index' }, { symbol: '^GSPC' })).toEqual({ ...quote, kind: 'index' });
+    expect(withMarketCap(quote, undefined)).toBe(quote);
   });
 });
 

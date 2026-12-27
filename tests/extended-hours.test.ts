@@ -46,6 +46,14 @@ describe('applyTick', () => {
     expect(next.change).toBeCloseTo(3);
   });
 
+  it('moves market cap with a regular tick when shares outstanding are known', () => {
+    const next = applyTick(
+      { ...apple, marketState: 'REGULAR', isOpen: true, sharesOutstanding: 10, marketCap: 2700 },
+      { price: 272, time: 9, marketHours: 1 },
+    );
+    expect(next.marketCap).toBe(2720);
+  });
+
   it('writes a pre-market tick onto the extended print without moving the regular close', () => {
     const next = applyTick(apple, { price: 272.1, time: 9, marketHours: 0 });
     expect(next.price).toBe(270);

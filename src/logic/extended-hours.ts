@@ -90,5 +90,13 @@ export function applyTick(
   const previous = quote.price - quote.change;
   const change = tick.change ?? tick.price - previous;
   const changePct = tick.changePct ?? (previous === 0 ? 0 : (change / previous) * 100);
-  return { ...quote, price: tick.price, change, changePct, at: tick.time, marketState: quote.marketState === 'REGULAR' ? 'REGULAR' : quote.marketState };
+  return {
+    ...quote,
+    price: tick.price,
+    change,
+    changePct,
+    at: tick.time,
+    marketState: quote.marketState === 'REGULAR' ? 'REGULAR' : quote.marketState,
+    ...(quote.sharesOutstanding ? { marketCap: quote.sharesOutstanding * tick.price } : {}),
+  };
 }

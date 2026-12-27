@@ -35,6 +35,10 @@ export type Quote = {
   yearLow?: number;
   yearHigh?: number;
   volume?: number;
+  /** Yahoo’s figure, or shares outstanding times price when Yahoo omits the cap. */
+  marketCap?: number;
+  /** Shares that keep `marketCap` in step with live price ticks. */
+  sharesOutstanding?: number;
   marketState?: string;
   preMarket?: SessionPrint;
   postMarket?: SessionPrint;

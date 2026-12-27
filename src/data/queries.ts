@@ -2,13 +2,14 @@ import { keepPreviousData, queryOptions, useQueries, useQuery, type QueryClient 
 import type { Catalyst } from '../logic/catalyst';
 import { newYorkDay } from '../logic/format';
 import { earningsMarkers, fomcMarkers, releaseMarkers, type EventCategory, type Marker } from '../logic/markers';
+import { shareCounts } from '../logic/market-cap';
 import { quarterlyEps, trailingEps } from '../logic/pe';
 import type { Loadable, Quote, Timeframe } from '../logic/types';
 import { assessMove } from '../logic/volatility';
 import { fetchGlobalM2 } from './m2';
 import { loadRateDecisions, loadReleases } from './macro';
 import { fetchCatalyst } from './news';
-import { fetchCiks, fetchEarningsReleases, fetchEpsFacts } from './sec';
+import { fetchCiks, fetchEarningsReleases, fetchEpsFacts, fetchShareFacts } from './sec';
 import { fetchEarningsSurprises } from './earnings';
 import { fetchForwardPe } from './forward-pe';
 import { fetchHistory, fetchMarketHeader, fetchQuote, fetchTopCrypto, fetchWatchRows, searchSymbols } from './yahoo';
@@ -67,6 +68,23 @@ export const useHistory = (symbol: string, timeframe: Timeframe, enabled: boolea
 
 export const useTrailingEps = (symbol: string, enabled: boolean) =>
   useQuery({ ...fundamentalsQuery(symbol), enabled, select: ({ trailing }) => trailing });
+
+/** Split-adjusted shares outstanding from SEC filings, for a historical market-cap chart. */
+const sharesQuery = (symbol: string) =>
+  queryOptions({
+    queryKey: ['shares', symbol],
+    queryFn: async ({ client }) => {
+      const [ciks, history] = await Promise.all([
+        client.ensureQueryData(ciksQuery),
+        client.ensureQueryData(historyQuery(symbol, 'ALL')),
+      ]);
+      const facts = symbol in ciks ? await fetchShareFacts(ciks[symbol]) : [];
+      return shareCounts(facts, history.splits);
+    },
+    staleTime: HOUR,
+  });
+
+export const useShareCounts = (symbol: string, enabled: boolean) => useQuery({ ...sharesQuery(symbol), enabled });
 
 export const useForwardPe = (symbol: string, enabled: boolean) =>
   useQuery({

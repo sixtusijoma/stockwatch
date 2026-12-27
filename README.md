@@ -14,7 +14,7 @@ I wanted one fast, dark-mode mobile watchlist for stocks, ETFs, crypto and commo
 - **Customizable market header.** A strip of indexes, commodities, bonds, bitcoin and currencies sits above the list, with whether US markets are open. Tap Edit to add, remove or drag-reorder the symbols in it.
 - **Live price ticks.** Prices stream over Yahoo Finance's WebSocket. When a price changes, only the digits that changed flash green or red, then fade back over about a second.
 - **Extended hours.** Stocks show pre-market, after-hours and overnight prices and changes under the regular price, and the 1D chart includes extended hours.
-- **Charts from 1D to ALL.** Drag across a chart to inspect any point. Switch between Price and Trailing P/E, and overlay Global M2 on charts of about six months or longer. The current Forward P/E is shown next to trailing P/E.
+- **Charts from 1D to ALL.** Drag across a chart to inspect any point. Switch between Price, Trailing P/E and Market Cap, and overlay Global M2 on charts of about six months or longer. The current Forward P/E is shown next to trailing P/E. Market cap is also listed in Stats.
 - **Event markers.** Fed decisions, earnings, CPI, core PCE, jobs, GDP and PPI are drawn as vertical lines on the day each came out. Tap a line for details, including earnings beat or miss with revenue in compact figures like `$143.8B vs $138.4B est.`
 - **Why it's moving.** When a stock makes an unusually large move and a headline clearly explains it, the app shows that headline.
 - **One price everywhere.** The watchlist, market header and detail page read from one shared live price store, so the same symbol shows the same price on every screen.
@@ -24,7 +24,7 @@ I wanted one fast, dark-mode mobile watchlist for stocks, ETFs, crypto and commo
 
 StockWatch is an Expo app written in TypeScript. It needs no account and no API keys. Prices come from Yahoo Finance: live ticks arrive over a WebSocket, and HTTP requests fill in quotes, charts and sparklines, and act as a fallback when the socket is not connected. Every price goes into a shared live price book that only accepts a newer timestamp, so a slower response never overwrites a fresher tick.
 
-Trailing P/E is worked out from diluted EPS in SEC EDGAR filings. Forward P/E comes from analyst estimates. Earnings, Fed decisions and macro releases come from SEC filings, the Federal Reserve, FRED and ALFRED, and Global M2 combines money supply figures for the US, euro area, Japan and China. React Query caches these downloads, and Expo Router screens draw the lists and SVG charts.
+Trailing P/E is worked out from diluted EPS in SEC EDGAR filings. Market cap uses Yahoo’s figure, and the market-cap chart uses shares outstanding from those same filings when they exist. Forward P/E comes from analyst estimates. Earnings, Fed decisions and macro releases come from SEC filings, the Federal Reserve, FRED and ALFRED, and Global M2 combines money supply figures for the US, euro area, Japan and China. React Query caches these downloads, and Expo Router screens draw the lists and SVG charts.
 
 ```mermaid
 flowchart LR

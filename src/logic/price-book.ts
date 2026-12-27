@@ -47,6 +47,8 @@ function sameQuote(a: Quote, b: Quote): boolean {
     a.yearLow === b.yearLow &&
     a.yearHigh === b.yearHigh &&
     a.volume === b.volume &&
+    a.marketCap === b.marketCap &&
+    a.sharesOutstanding === b.sharesOutstanding &&
     a.marketState === b.marketState &&
     samePrint(a.preMarket, b.preMarket) &&
     samePrint(a.postMarket, b.postMarket) &&
@@ -70,9 +72,18 @@ function reconcile(current: Quote, incoming: Quote): Quote {
       yearLow: current.yearLow ?? incoming.yearLow,
       yearHigh: current.yearHigh ?? incoming.yearHigh,
       volume: current.volume ?? incoming.volume,
+      marketCap: current.marketCap ?? incoming.marketCap,
+      sharesOutstanding: current.sharesOutstanding ?? incoming.sharesOutstanding,
     };
   }
-  if (incomingFresh > currentFresh) return { ...current, ...incoming };
+  if (incomingFresh > currentFresh) {
+    return {
+      ...current,
+      ...incoming,
+      marketCap: incoming.marketCap ?? current.marketCap,
+      sharesOutstanding: incoming.sharesOutstanding ?? current.sharesOutstanding,
+    };
+  }
   return current;
 }
 

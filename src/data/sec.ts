@@ -1,5 +1,6 @@
-import type { EpsFact } from '../logic/pe';
 import type { NewsItem } from '../logic/catalyst';
+import type { ShareFact } from '../logic/market-cap';
+import type { EpsFact } from '../logic/pe';
 import { getJson, HttpError } from './http';
 
 /** Companies that moved their listing to a new SEC registrant, whose older reports sit under the old one. */
@@ -46,6 +47,34 @@ async function fetchFiledEps(cik: number): Promise<EpsFact[]> {
 export async function fetchEpsFacts(cik: number): Promise<EpsFact[]> {
   const ciks = [cik, ...(PREDECESSORS[cik] ? [PREDECESSORS[cik]] : [])];
   return (await Promise.all(ciks.map(fetchFiledEps))).flat();
+}
+
+type ShareConcept = { taxonomy: 'dei' | 'us-gaap'; tag: string };
+
+const SHARE_CONCEPTS: ShareConcept[] = [
+  { taxonomy: 'dei', tag: 'EntityCommonStockSharesOutstanding' },
+  { taxonomy: 'us-gaap', tag: 'CommonStockSharesOutstanding' },
+];
+
+async function fetchFiledShares(cik: number, { taxonomy, tag }: ShareConcept): Promise<ShareFact[]> {
+  const url = `https://data.sec.gov/api/xbrl/companyconcept/CIK${padCik(cik)}/${taxonomy}/${tag}.json`;
+  try {
+    const { units } = await getJson<{ units: Record<string, Fact[]> }>(url);
+    return (units.shares ?? [])
+      .filter((fact) => fact.form.startsWith('10-') && fact.val > 0)
+      .map((fact) => ({ end: fact.end, value: fact.val, filed: fact.filed }));
+  } catch (error) {
+    if (error instanceof HttpError && error.status === 404) return [];
+    throw error;
+  }
+}
+
+/** Cover-page shares outstanding, falling back to the balance-sheet count when the cover page is missing. */
+export async function fetchShareFacts(cik: number): Promise<ShareFact[]> {
+  const ciks = [cik, ...(PREDECESSORS[cik] ? [PREDECESSORS[cik]] : [])];
+  const cover = (await Promise.all(ciks.map((id) => fetchFiledShares(id, SHARE_CONCEPTS[0])))).flat();
+  if (cover.length > 0) return cover;
+  return (await Promise.all(ciks.map((id) => fetchFiledShares(id, SHARE_CONCEPTS[1])))).flat();
 }
 
 const filingUrl = (cik: number, accession: string) =>

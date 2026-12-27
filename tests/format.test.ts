@@ -3,6 +3,8 @@ import {
   formatChange,
   formatDateTime,
   formatDay,
+  formatMarketCap,
+  formatMarketCapChange,
   formatPercent,
   formatPrice,
   formatQuarter,
@@ -90,6 +92,11 @@ describe('prices', () => {
     expect(formatRevenue(1_240_000_000_000)).toBe('$1.24T');
     expect(formatRevenue(45_200_000)).toBe('$45.2M');
     expect(formatRevenueLine(109_417_000_000, 109_038_899_900)).toBe('$109.4B vs $109.0B est.');
+    expect(formatMarketCap(3.45e12)).toBe('$3.45T');
+    expect(formatMarketCap(412.8e9)).toBe('$412.8B');
+    expect(formatMarketCap(98.2e6)).toBe('$98.2M');
+    expect(formatMarketCapChange(12.4e9)).toBe('+$12.4B');
+    expect(formatMarketCapChange(-98.2e6)).toBe('−$98.2M');
   });
 
   it('reads a New York morning in both standard and daylight time', () => {

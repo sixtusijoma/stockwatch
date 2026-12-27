@@ -47,6 +47,15 @@ describe('price book', () => {
     expect(publishQuote(settled, ether(1580, 120, 'stale spark'))).toBe(settled);
   });
 
+  it('keeps market cap when a later quote does not carry it, and takes a newer cap', () => {
+    const withCap = { ...ether(1584.43, 100, 'chart'), marketCap: 3_000, sharesOutstanding: 2 };
+    let book = publishQuote(EMPTY_BOOK, withCap);
+    book = publishQuote(book, ether(1586.1, 140, 'spark'));
+    expect(quoteOf(book, 'ETH-USD')).toMatchObject({ price: 1586.1, marketCap: 3_000, sharesOutstanding: 2 });
+    book = publishQuote(book, { ...ether(1587, 180, 'chart'), marketCap: 3_100, sharesOutstanding: 2 });
+    expect(quoteOf(book, 'ETH-USD')?.marketCap).toBe(3_100);
+  });
+
   it('holds a tick that arrives before the first HTTP quote, then applies it', () => {
     let book = publishTick(EMPTY_BOOK, { symbol: 'ETH-USD', price: 1590, time: 200 });
     expect(quoteOf(book, 'ETH-USD')).toBeUndefined();

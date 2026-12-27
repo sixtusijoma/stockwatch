@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { fetchReleases, fetchRateDecisions } from '../src/data/macro';
 import { fetchCatalyst } from '../src/data/news';
-import { fetchEpsFacts, fetchFilingNews } from '../src/data/sec';
+import { fetchEpsFacts, fetchFilingNews, fetchShareFacts } from '../src/data/sec';
 import { fetchHistory, fetchQuote, searchSymbols } from '../src/data/yahoo';
 import type { Quote } from '../src/logic/types';
 
@@ -103,6 +103,32 @@ it('treats a missing SEC EPS concept as no history, and keeps predecessor filing
   await expect(fetchEpsFacts(1652044)).resolves.toEqual([
     { start: '2025-01-01', end: '2025-03-31', value: 1.2, filed: '2025-04-25' },
   ]);
+});
+
+it('reads cover-page shares, and falls back to the balance sheet when that concept is missing', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      const href = String(url);
+      if (href.includes('EntityCommonStockSharesOutstanding') && href.includes('CIK0000320193')) {
+        return json({
+          units: {
+            shares: [
+              { end: '2026-10-23', val: 14_532_182_000, filed: '2026-11-03', form: '10-K' },
+              { end: '2026-10-23', val: 1, filed: '2026-11-03', form: '8-K' },
+            ],
+          },
+        });
+      }
+      if (href.includes('EntityCommonStockSharesOutstanding')) return new Response('missing', { status: 404 });
+      if (href.includes('CommonStockSharesOutstanding')) {
+        return json({ units: { shares: [{ end: '2025-12-31', val: 100, filed: '2026-02-01', form: '10-K' }] } });
+      }
+      return new Response('missing', { status: 404 });
+    }),
+  );
+  await expect(fetchShareFacts(320193)).resolves.toEqual([{ end: '2026-10-23', value: 14_532_182_000, filed: '2026-11-03' }]);
+  await expect(fetchShareFacts(1)).resolves.toEqual([{ end: '2025-12-31', value: 100, filed: '2026-02-01' }]);
 });
 
 it('turns recent 8-Ks into news and ignores older or other forms', async () => {

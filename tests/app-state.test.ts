@@ -95,11 +95,11 @@ describe('market header', () => {
 
 it('remembers chart settings', () => {
   const { chart } = savedAfter(
-    { type: 'setMode', mode: 'pe' },
+    { type: 'setMode', mode: 'cap' },
     { type: 'setTimeframe', timeframe: '5Y' },
     { type: 'toggleM2' },
     { type: 'toggleEvents', category: 'cpi' },
     { type: 'toggleEvents', category: 'fomc' },
   );
-  expect(chart).toEqual({ mode: 'pe', timeframe: '5Y', m2: true, events: ['earnings', 'cpi'] });
+  expect(chart).toEqual({ mode: 'cap', timeframe: '5Y', m2: true, events: ['earnings', 'cpi'] });
 });

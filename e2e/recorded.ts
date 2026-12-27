@@ -66,6 +66,24 @@ function assembleSpark(recorded: Recorded, url: string): Hit | undefined {
 
 export type QuotePatch = Record<string, Record<string, unknown>>;
 
+function sharesOutstandingOf(recorded: Recorded, symbol: string): number | undefined {
+  for (const [url, hit] of Object.entries(recorded.responses)) {
+    if (hit.status !== 200 || !url.includes(`/quoteSummary/${symbol}?`) || !url.includes('defaultKeyStatistics')) continue;
+    try {
+      const stats = (
+        JSON.parse(hit.body) as {
+          quoteSummary: { result: { defaultKeyStatistics?: { sharesOutstanding?: { raw?: number }; impliedSharesOutstanding?: { raw?: number } } }[] };
+        }
+      ).quoteSummary.result[0]?.defaultKeyStatistics;
+      const shares = stats?.sharesOutstanding?.raw ?? stats?.impliedSharesOutstanding?.raw;
+      if (typeof shares === 'number' && shares > 0) return shares;
+    } catch {
+      // Skip a recorded body that is not JSON.
+    }
+  }
+  return undefined;
+}
+
 function assembleQuote(recorded: Recorded, url: string, patches: QuotePatch): Hit | undefined {
   const symbols = (new URL(url).searchParams.get('symbols') ?? '').split(',').filter(Boolean);
   const metas = metasOf(recorded);
@@ -73,6 +91,7 @@ function assembleQuote(recorded: Recorded, url: string, patches: QuotePatch): Hi
     const meta = metas.get(symbol);
     if (!meta) return [];
     const previous = meta.chartPreviousClose ?? meta.regularMarketPrice / (1 + (meta.regularMarketChangePercent ?? 0) / 100);
+    const sharesOutstanding = sharesOutstandingOf(recorded, symbol);
     return [
       {
         symbol,
@@ -81,6 +100,9 @@ function assembleQuote(recorded: Recorded, url: string, patches: QuotePatch): Hi
         regularMarketChange: meta.regularMarketPrice - previous,
         regularMarketChangePercent: meta.regularMarketChangePercent ?? 0,
         regularMarketTime: meta.regularMarketTime,
+        ...(sharesOutstanding
+          ? { sharesOutstanding, marketCap: sharesOutstanding * meta.regularMarketPrice }
+          : {}),
         ...patches[symbol],
       },
     ];

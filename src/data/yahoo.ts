@@ -141,7 +141,23 @@ type YahooQuote = {
   overnightMarketChange?: number;
   overnightMarketChangePercent?: number;
   overnightMarketTime?: number;
+  marketCap?: number;
+  sharesOutstanding?: number;
+  impliedSharesOutstanding?: number;
 };
+
+const positive = (value?: number) => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : undefined);
+
+/** Attaches market cap and the share count that keeps it in step with live prices. */
+export function withMarketCap(quote: Quote, row?: YahooQuote): Quote {
+  if (!row) return quote;
+  const listed = positive(row.sharesOutstanding) ?? positive(row.impliedSharesOutstanding);
+  const reported = positive(row.marketCap);
+  const marketCap = reported ?? (listed ? listed * quote.price : undefined);
+  const sharesOutstanding = marketCap && quote.price > 0 ? marketCap / quote.price : listed;
+  if (!marketCap || !sharesOutstanding) return quote;
+  return { ...quote, marketCap, sharesOutstanding };
+}
 
 const print = (price?: number, change?: number, changePct?: number, time?: number): SessionPrint | undefined =>
   price ? { price, change: change ?? 0, changePct: changePct ?? 0, at: (time ?? 0) * 1000 } : undefined;
@@ -160,7 +176,7 @@ export function mergeExtended(quote: Quote, row?: YahooQuote): Quote {
       row.overnightMarketTime,
     ),
   };
-  return { ...next, extended: extendedHoursOf(next) ?? undefined };
+  return withMarketCap({ ...next, extended: extendedHoursOf(next) ?? undefined }, row);
 }
 
 export async function fetchQuotes(symbols: string[]): Promise<Record<string, YahooQuote>> {

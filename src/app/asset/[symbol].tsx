@@ -9,6 +9,7 @@ import {
   useGlobalM2,
   useHistory,
   useQuote,
+  useShareCounts,
   useTrailingEps,
   type EventResult,
 } from '../../data/queries';
@@ -16,7 +17,7 @@ import { endAtLastTrade, isIntraday, type PriceChart } from '../../data/yahoo';
 import { displaySymbol, KIND_LABELS } from '../../logic/assets';
 import { buildScale } from '../../logic/chart-scale';
 import { chartView, type ChartMode } from '../../logic/chart-view';
-import { formatCompact, formatDateTime, formatQuote, formatRatio } from '../../logic/format';
+import { formatCompact, formatDateTime, formatMarketCap, formatQuote, formatRatio } from '../../logic/format';
 import { m2Overlay, type M2Overlay } from '../../logic/m2';
 import { categoriesFor, placeMarkers, type PlacedMarker } from '../../logic/markers';
 import { peSeries } from '../../logic/pe';
@@ -40,6 +41,7 @@ import { GUTTER, useColors, useColumnWidth } from '../../ui/theme';
 const MODES: { value: ChartMode; label: string }[] = [
   { value: 'price', label: 'Price' },
   { value: 'pe', label: 'P/E' },
+  { value: 'cap', label: 'Market Cap' },
 ];
 
 /** Keeps the dot on the latest price clear of the screen edge. */
@@ -127,11 +129,23 @@ function Asset({ quote: raw, day, quoteStale, refetchQuote, sheet, dispatchSheet
   const history = useHistory(symbol, timeframe, timeframe !== '1D');
   const trailing = useTrailingEps(symbol, kind === 'stock');
   const forward = useForwardPe(symbol, kind === 'stock');
+  const shares = useShareCounts(symbol, kind === 'stock' && mode === 'cap' && !isIntraday(timeframe));
   const globalM2 = useGlobalM2(saved.chart.m2);
   const events = useEvents(symbol, shown);
   const catalyst = useCatalyst(quote);
 
-  const view = chartView(mode, kind, priceFor(quote, day, timeframe, asLoadable(history), quoteStale), asLoadable(trailing));
+  const view = chartView(
+    mode,
+    kind,
+    priceFor(quote, day, timeframe, asLoadable(history), quoteStale),
+    asLoadable(trailing),
+    {
+      shares: asLoadable(shares),
+      marketCap: quote.marketCap,
+      price: quote.price,
+      intraday: isIntraday(timeframe),
+    },
+  );
   const chart = view.kind === 'ready' ? { ...view, scale: buildScale(view.points, width - END_DOT_ROOM, view.session) } : view;
   const loaded = events.flatMap(({ markers }) => (markers.data !== undefined ? markers.data : []));
   const markers =
@@ -169,6 +183,7 @@ function Asset({ quote: raw, day, quoteStale, refetchQuote, sheet, dispatchSheet
           width={width}
           onRetry={(download) => {
             if (download === 'earnings') void trailing.refetch();
+            else if (download === 'shares') void shares.refetch();
             else if (timeframe === '1D') refetchQuote();
             else void history.refetch();
           }}
@@ -314,7 +329,7 @@ function Stats({
   trailing: Loadable<Parameters<typeof peSeries>[1]>;
   forward: Loadable<number | null>;
 }) {
-  const { kind, at, price, volume } = quote;
+  const { kind, at, price, volume, marketCap } = quote;
   const eps = trailing.data;
   const [current] = eps ? peSeries([{ t: at, v: price }], eps) : [];
   const ratio = eps ? (current?.v ? formatRatio(current.v) : 'n/a') : trailing.status === 'error' ? 'n/a' : '…';
@@ -324,6 +339,7 @@ function Stats({
     ['Day range', range(quote.dayLow, quote.dayHigh, kind)],
     ['52-week range', range(quote.yearLow, quote.yearHigh, kind)],
     ['Volume', volume ? formatCompact(volume) : 'n/a'],
+    ...(marketCap && Number.isFinite(marketCap) ? [['Market cap', formatMarketCap(marketCap)]] : []),
     ...(kind === 'stock'
       ? [
           ['P/E, trailing 12 months', ratio],
@@ -356,9 +372,9 @@ function Stats({
 }
 
 const SOURCES = {
-  stock: 'Prices from Yahoo Finance, which can lag the exchange by up to 15 minutes. Trailing P/E uses diluted EPS from SEC filings, from the day each was filed. Forward P/E is Yahoo’s current figure from analyst estimates. No free source publishes a continuous history of forward P/E, so the chart is trailing P/E.',
-  etf: 'Prices from Yahoo Finance, which can lag the exchange by up to 15 minutes.',
-  crypto: 'Prices from Yahoo Finance.',
+  stock: 'Prices from Yahoo Finance, which can lag the exchange by up to 15 minutes. Market cap is Yahoo’s figure, kept in step with live prices. The market-cap chart uses shares outstanding from SEC filings, from the day each was filed, and falls back to the current share count on intraday charts. Trailing P/E uses diluted EPS from SEC filings, from the day each was filed. Forward P/E is Yahoo’s current figure from analyst estimates. No free source publishes a continuous history of forward P/E, so the chart is trailing P/E.',
+  etf: 'Prices from Yahoo Finance, which can lag the exchange by up to 15 minutes. Market cap is shares outstanding times the price, or Yahoo’s figure when it publishes one.',
+  crypto: 'Prices from Yahoo Finance. Market cap is Yahoo’s figure, kept in step with live prices.',
   commodity: 'Front-month futures from Yahoo Finance, which can lag the exchange by 10 minutes or more.',
   index: 'Index levels from Yahoo Finance, which can lag the exchange by up to 15 minutes.',
   currency: 'Exchange rates from Yahoo Finance.',

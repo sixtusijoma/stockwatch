@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { fetchGlobalM2 } from '../src/data/m2';
 import { loadRateDecisions, loadReleases } from '../src/data/macro';
 import { fetchCatalyst } from '../src/data/news';
-import { fetchCiks, fetchEarningsReleases, fetchEpsFacts, fetchFilingNews } from '../src/data/sec';
+import { fetchCiks, fetchEarningsReleases, fetchEpsFacts, fetchFilingNews, fetchShareFacts } from '../src/data/sec';
 import { fetchEarningsSurprises } from '../src/data/earnings';
 import { fetchHistory, fetchMarketHeader, fetchQuote, fetchTopCrypto, fetchWatchRows, searchSymbols } from '../src/data/yahoo';
 import type { Quote } from '../src/logic/types';
@@ -32,6 +32,8 @@ it('reads recorded quotes, history, sparks and search', async () => {
   expect(apple.quote.symbol).toBe('AAPL');
   expect(apple.day.points.length).toBeGreaterThan(10);
   expect(apple.quote.kind).toBe('stock');
+  expect(apple.quote.marketCap).toBeGreaterThan(1e12);
+  expect(apple.quote.sharesOutstanding).toBeGreaterThan(1e9);
 
   const bitcoin = await fetchQuote('BTC-USD');
   expect(bitcoin.quote.kind).toBe('crypto');
@@ -66,6 +68,8 @@ it('reads recorded SEC filings, releases and news', async () => {
   expect(ciks.AAPL).toBe(320193);
   const facts = await fetchEpsFacts(ciks.AAPL);
   expect(facts.length).toBeGreaterThan(10);
+  const shares = await fetchShareFacts(ciks.AAPL);
+  expect(shares.length).toBeGreaterThan(10);
   const releases = await fetchEarningsReleases(ciks.AAPL, '2026-12-26');
   expect(releases.length).toBeGreaterThan(10);
 

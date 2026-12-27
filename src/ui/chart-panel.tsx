@@ -2,7 +2,15 @@ import { useEffect, useReducer } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import type { ChartView } from '../logic/chart-view';
 import type { ChartScale } from '../logic/chart-scale';
-import { formatChange, formatPercent, formatQuote, formatRatio, formatTrillions } from '../logic/format';
+import {
+  formatChange,
+  formatMarketCap,
+  formatMarketCapChange,
+  formatPercent,
+  formatQuote,
+  formatRatio,
+  formatTrillions,
+} from '../logic/format';
 import { m2At } from '../logic/m2';
 import { nearestMarker, type PlacedMarker } from '../logic/markers';
 import { periodLabel, pointLabel } from '../logic/period';
@@ -27,7 +35,7 @@ type Props = {
   reserveCaption: boolean;
   selectedId: string | null;
   width: number;
-  onRetry: (download: 'price' | 'earnings') => void;
+  onRetry: (download: 'price' | 'earnings' | 'shares') => void;
   onSelectMarker: (marker: PlacedMarker) => void;
 };
 
@@ -49,7 +57,12 @@ export function ChartPanel({
   if (view.kind !== 'ready') {
     return (
       <View>
-        <Headline value={formatQuote(quote.kind, quote.price)} live={quote.price} kind={quote.kind} caption=" " />
+        <Headline
+          value={formatQuote(quote.kind, quote.price)}
+          live={quote.price}
+          format={(next) => formatQuote(quote.kind, next)}
+          caption=" "
+        />
         <ExtendedLine quote={quote} />
         {reserveCaption && <View style={styles.scrubEvent} />}
         <View style={styles.placeholder}>
@@ -154,30 +167,43 @@ function ScrubbedHeadline({ view, quote, timeframe, m2, scrub }: HeadlineProps) 
   const { points, baseline, mode, scale } = view;
   const isScrubbing = scrub.kind === 'scrubbing';
   const point = isScrubbing ? points[scale.indexAt(scrub.x)] : points.findLast(({ v }) => v !== null)!;
-  const value = isScrubbing ? point.v! : quote.price;
+  // P/E stops where trailing earnings turn negative, so its last value may be an old one.
+  const liveCap = mode === 'cap' && !isScrubbing ? (quote.marketCap ?? point.v!) : undefined;
+  const value = isScrubbing ? point.v! : mode === 'price' ? quote.price : (liveCap ?? point.v!);
   const change = value - baseline;
   const percent = formatPercent((value / baseline - 1) * 100);
-  // P/E stops where trailing earnings turn negative, so its last value may be an old one.
   const isCurrent = point === points[points.length - 1];
   const when =
     isScrubbing || !isCurrent ? pointLabel(timeframe, point.t) : periodLabel(timeframe, quote);
   const m2Value = isScrubbing && m2 ? m2At(m2, point.t) : null;
   const suffix = m2Value === null ? when : `${when} · M2 ${formatTrillions(m2Value)}`;
 
-  return mode === 'price' ? (
-    <>
+  if (mode === 'price') {
+    return (
+      <>
+        <Headline
+          value={formatQuote(quote.kind, value)}
+          live={isScrubbing ? undefined : quote.price}
+          format={(next) => formatQuote(quote.kind, next)}
+          delta={{ text: `${formatChange(change, value)} (${percent})`, isUp: change >= 0 }}
+          caption={suffix}
+        />
+        {!isScrubbing && <ExtendedLine quote={quote} />}
+      </>
+    );
+  }
+  if (mode === 'cap') {
+    return (
       <Headline
-        value={formatQuote(quote.kind, value)}
-        live={isScrubbing ? undefined : quote.price}
-        kind={quote.kind}
-        delta={{ text: `${formatChange(change, value)} (${percent})`, isUp: change >= 0 }}
-        caption={suffix}
+        value={formatMarketCap(value)}
+        live={liveCap}
+        format={formatMarketCap}
+        delta={{ text: `${formatMarketCapChange(change)} (${percent})`, isUp: change >= 0 }}
+        caption={`Market cap · ${suffix}`}
       />
-      {!isScrubbing && <ExtendedLine quote={quote} />}
-    </>
-  ) : (
-    <Headline value={formatRatio(value)} delta={{ text: percent }} caption={`Trailing P/E · ${suffix}`} />
-  );
+    );
+  }
+  return <Headline value={formatRatio(value)} delta={{ text: percent }} caption={`Trailing P/E · ${suffix}`} />;
 }
 
 function ScrubEvent({ marker }: { marker?: PlacedMarker }) {
@@ -199,18 +225,18 @@ function ScrubEvent({ marker }: { marker?: PlacedMarker }) {
 type HeadlineText = {
   value: string;
   live?: number;
-  kind?: Quote['kind'];
+  format?: (value: number) => string;
   delta?: { text: string; isUp?: boolean };
   caption: string;
 };
 
-function Headline({ value, live, kind, delta, caption }: HeadlineText) {
+function Headline({ value, live, format, delta, caption }: HeadlineText) {
   const colors = useColors();
   const color = delta?.isUp === undefined ? colors.text : delta.isUp ? colors.up : colors.down;
   return (
     <View style={styles.headline}>
-      {live !== undefined && kind ? (
-        <FlashingPrice value={live} format={(next) => formatQuote(kind, next)} size={42} weight="bold" />
+      {live !== undefined && format ? (
+        <FlashingPrice value={live} format={format} size={42} weight="bold" />
       ) : (
         <AppText size={42} weight="bold" accessibilityRole="header">
           {value}

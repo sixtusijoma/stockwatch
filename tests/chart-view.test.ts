@@ -88,3 +88,61 @@ describe('P/E mode', () => {
     });
   });
 });
+
+describe('market cap mode', () => {
+  const cap = (
+    marketCap: number | undefined,
+    shares: { status: 'success'; data: { from: string; value: number }[] } | { status: 'pending' } | { status: 'error' } = {
+      status: 'success',
+      data: [],
+    },
+    intraday = false,
+  ) => ({ shares, marketCap, price: 120, intraday });
+
+  it.each(['commodity', 'index', 'currency'] as const)('is unavailable for %s at once', (kind) => {
+    expect(chartView('cap', kind, pending, pending).kind).toBe('unavailable');
+  });
+
+  it('draws an intraday chart from the current cap without waiting for filings', () => {
+    const view = chartView('cap', 'stock', price, pending, cap(1200, { status: 'pending' }, true));
+    expect(view).toMatchObject({ kind: 'ready', mode: 'cap', baseline: 950 });
+    expect(view.kind === 'ready' && view.points.map(({ v }) => v)).toEqual([900, 1000, 1200]);
+  });
+
+  it('uses filed shares on a longer chart and pins the last point to the current cap', () => {
+    const view = chartView(
+      'cap',
+      'stock',
+      price,
+      pending,
+      cap(1300, { status: 'success', data: [{ from: '2026-02-01', value: 10 }] }),
+    );
+    expect(view.kind === 'ready' && view.points.map(({ v }) => v)).toEqual([1000, 1300]);
+    expect(view).toMatchObject({ baseline: 1000 });
+  });
+
+  it('falls back to implied shares when filings are missing', () => {
+    const view = chartView('cap', 'stock', price, pending, cap(1200));
+    expect(view.kind === 'ready' && view.points.at(-1)?.v).toBe(1200);
+  });
+
+  it('waits for share history, and fails cleanly when there is no cap at all', () => {
+    expect(chartView('cap', 'stock', price, pending, cap(undefined, { status: 'pending' }))).toEqual({ kind: 'loading' });
+    expect(chartView('cap', 'stock', price, pending, cap(undefined, { status: 'error' }))).toEqual({
+      kind: 'failed',
+      download: 'shares',
+    });
+    expect(chartView('cap', 'etf', price, pending, cap(undefined, { status: 'pending' }, true))).toMatchObject({
+      kind: 'unavailable',
+      title: 'Market cap isn’t available',
+    });
+  });
+
+  it('falls back to the current cap when share history fails to refresh', () => {
+    expect(chartView('cap', 'stock', price, pending, cap(1200, { status: 'error' }))).toMatchObject({
+      kind: 'ready',
+      stale: true,
+      retry: 'shares',
+    });
+  });
+});
