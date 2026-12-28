@@ -537,35 +537,37 @@ test('shows pre-market, after hours and overnight on a stock, and not on bitcoin
   await replayMarket(page, FIXTURES, {
     AAPL: {
       marketState: 'PRE',
-      preMarketPrice: 274.1,
-      preMarketChange: 1.2,
+      preMarketPrice: 347.19,
+      preMarketChange: 1.52,
       preMarketChangePercent: 0.44,
       preMarketTime: 1_798_300_000,
     },
   });
   await page.goto('/');
   await expect(page.getByText('Essentials')).toBeVisible();
-  await expect(appleRow(page).getByText(/Pre /)).toBeVisible();
+  await expect(appleRow(page).getByText('Pre +0.44%')).toBeVisible();
   await appleRow(page).click();
-  await expect(page.getByLabel('Pre-market $274.10')).toBeVisible();
+  await expect(page.getByLabel('Pre-market $347.19')).toBeVisible();
 
   await replayMarket(page, FIXTURES, {
     AAPL: {
       marketState: 'POST',
-      postMarketPrice: 271.05,
-      postMarketChange: -0.4,
+      postMarketPrice: 345.15,
+      postMarketChange: -0.52,
       postMarketChangePercent: -0.15,
       postMarketTime: 1_798_310_000,
     },
   });
+  await page.goto('/');
+  await expect(appleRow(page).getByText('AH −0.15%')).toBeVisible();
   await page.goto('/asset/AAPL');
   await expect(page.getByText('After hours')).toBeVisible();
 
   await replayMarket(page, FIXTURES, {
     AAPL: {
       marketState: 'OVERNIGHT',
-      overnightMarketPrice: 272.2,
-      overnightMarketChange: 0.3,
+      overnightMarketPrice: 346.05,
+      overnightMarketChange: 0.38,
       overnightMarketChangePercent: 0.11,
       overnightMarketTime: 1_798_320_000,
     },

@@ -27,9 +27,11 @@ export function ExtendedLine({ quote }: { quote: Quote }) {
 export function ExtendedChip({ quote }: { quote: Quote }) {
   const hours = extendedHoursOf(quote, { activeOnly: true });
   if (!hours) return null;
+  const changePct = ((hours.price - quote.price) / quote.price) * 100;
+  const tone = changePct > 0 ? 'up' : changePct < 0 ? 'down' : 'muted';
   return (
-    <AppText size={11} color="muted" numberOfLines={1}>
-      {EXTENDED_SHORT[hours.session]} {formatQuote(quote.kind, hours.price, quote)}
+    <AppText size={11} color={tone} numberOfLines={1}>
+      {EXTENDED_SHORT[hours.session]} {formatPercent(changePct)}
     </AppText>
   );
 }
