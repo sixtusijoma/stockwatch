@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { datePointsByClose, endAtLastTrade, withMarketCap } from '../src/data/yahoo';
+import { datePointsByClose, endAtLastTrade, quoteFromHit, withMarketCap } from '../src/data/yahoo';
+import type { SearchHit } from '../src/logic/search';
 import type { Quote } from '../src/logic/types';
 import { periodLabel, pointLabel } from '../src/logic/period';
 import { asLoadable } from '../src/logic/types';
@@ -99,6 +100,42 @@ describe('withMarketCap', () => {
   it('does not treat a BTC ratio cap as a dollar market cap', () => {
     const pair = { ...quote, symbol: 'ETH-BTC', name: 'Ethereum BTC', kind: 'crypto' as const, currency: 'BTC', price: 0.031986 };
     expect(withMarketCap(pair, { symbol: 'ETH-BTC', marketCap: 3_911_450 })).toEqual(pair);
+  });
+});
+
+describe('quoteFromHit', () => {
+  const amazon: SearchHit = { symbol: 'AMZN', name: 'Amazon.com, Inc.', kind: 'stock', exchange: 'NasdaqGS' };
+  const ether: SearchHit = { symbol: 'ETH-BTC', name: 'Ethereum BTC', kind: 'crypto', exchange: 'Crypto' };
+
+  it('reads price and change from a Yahoo quote row', () => {
+    expect(
+      quoteFromHit(amazon, {
+        symbol: 'AMZN',
+        currency: 'USD',
+        regularMarketPrice: 227.03,
+        regularMarketChange: 1.5,
+        regularMarketChangePercent: 0.665,
+        regularMarketTime: 1_798_308_431,
+      }),
+    ).toMatchObject({ symbol: 'AMZN', kind: 'stock', price: 227.03, change: 1.5, changePct: 0.665, currency: 'USD' });
+  });
+
+  it('keeps a BTC pair’s currency so the search row can format six decimals', () => {
+    expect(
+      quoteFromHit(ether, {
+        symbol: 'ETH-BTC',
+        currency: 'BTC',
+        regularMarketPrice: 0.031986,
+        regularMarketChangePercent: -0.42,
+      }),
+    ).toMatchObject({ symbol: 'ETH-BTC', price: 0.031986, changePct: -0.42, currency: 'BTC' });
+  });
+
+  it('leaves the price slot empty when Yahoo has no usable quote', () => {
+    expect(quoteFromHit(amazon, undefined)).toBeUndefined();
+    expect(quoteFromHit(amazon, { symbol: 'AMZN' })).toBeUndefined();
+    expect(quoteFromHit(amazon, { symbol: 'AMZN', regularMarketPrice: 0 })).toBeUndefined();
+    expect(quoteFromHit(amazon, { symbol: 'AMZN', regularMarketPrice: Number.NaN })).toBeUndefined();
   });
 });
 

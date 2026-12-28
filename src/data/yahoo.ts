@@ -128,8 +128,13 @@ export function endAtLastTrade(points: Point[], quote: Pick<Quote, 'at' | 'price
   return [...points.slice(0, -1), { t: Math.max(last.t, quote.at), v: quote.price }];
 }
 
-type YahooQuote = {
+export type YahooQuote = {
   symbol: string;
+  currency?: string;
+  regularMarketPrice?: number;
+  regularMarketChange?: number;
+  regularMarketChangePercent?: number;
+  regularMarketTime?: number;
   marketState?: string;
   preMarketPrice?: number;
   preMarketChange?: number;
@@ -189,6 +194,28 @@ export async function fetchQuotes(symbols: string[]): Promise<Record<string, Yah
   } catch {
     return {};
   }
+}
+
+const finite = (value?: number) => (typeof value === 'number' && Number.isFinite(value) ? value : undefined);
+
+/** Price and change for a search row. A missing or unusable Yahoo price stays off the list. */
+export function quoteFromHit(hit: SearchHit, row?: YahooQuote): Quote | undefined {
+  const price = finite(row?.regularMarketPrice);
+  if (price === undefined || price === 0) return undefined;
+  const changePct = finite(row?.regularMarketChangePercent) ?? 0;
+  const change = finite(row?.regularMarketChange) ?? (price * changePct) / 100;
+  return {
+    symbol: hit.symbol,
+    name: hit.name,
+    kind: hit.kind,
+    exchange: hit.exchange,
+    currency: row?.currency,
+    price,
+    change,
+    changePct,
+    at: (finite(row?.regularMarketTime) ?? 0) * 1000,
+    isOpen: false,
+  };
 }
 
 export async function fetchQuote(symbol: string): Promise<{ quote: Quote; day: PriceChart }> {

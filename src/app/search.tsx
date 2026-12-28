@@ -1,13 +1,16 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { FlatList, Pressable, SectionList, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useSymbolSearch, useTopCrypto } from '../data/queries';
-import { searchCommodities } from '../data/yahoo';
+import { useSearchQuotes, useSymbolSearch, useTopCrypto } from '../data/queries';
+import { quoteFromHit, searchCommodities, type YahooQuote } from '../data/yahoo';
 import { CRYPTO_PAIRS, displaySymbol, isCryptoPair, KIND_LABELS, MARKET_HEADER } from '../logic/assets';
+import { formatPercent, formatQuote } from '../logic/format';
 import { matchCrypto, searchView, type SearchHit } from '../logic/search';
+import type { Quote } from '../logic/types';
+import { useLiveQuote } from '../state/live';
 import { useSaved } from '../state/store';
 import { Button, IconButton, Loading, Notice } from '../ui/controls';
 import { leave } from '../ui/leave';
@@ -39,6 +42,18 @@ function useSettled(value: string): string {
   return settled;
 }
 
+const waitingQuote = (hit: SearchHit): Quote => ({
+  symbol: hit.symbol,
+  name: hit.name,
+  kind: hit.kind,
+  exchange: hit.exchange,
+  price: 0,
+  change: 0,
+  changePct: 0,
+  at: 0,
+  isOpen: false,
+});
+
 export default function SearchScreen() {
   const colors = useColors();
   const { bottom } = useSafeAreaInsets();
@@ -56,10 +71,27 @@ export default function SearchScreen() {
     [...searchCommodities(text.trim()), ...matchCrypto(text, [...coins, ...CRYPTO_PAIRS])],
     isSettled ? remote : { status: 'pending' },
   );
+  const sections = forHeader
+    ? [
+        {
+          title: 'Markets',
+          data: MARKET_HEADER.map(({ symbol, name }) => ({
+            symbol,
+            name,
+            kind: symbol.startsWith('^') ? ('index' as const) : isCryptoPair(symbol) ? ('crypto' as const) : symbol.endsWith('=X') ? ('currency' as const) : ('commodity' as const),
+            exchange: '',
+          })),
+        },
+        ...SUGGESTIONS,
+      ]
+    : SUGGESTIONS;
+  const listed = view.kind === 'suggestions' ? sections.flatMap((section) => section.data) : view.kind === 'results' ? view.hits : [];
+  const quoteKey = useSettled([...new Set(listed.map((hit) => hit.symbol))].sort().join(','));
+  const { data: rows = {} } = useSearchQuotes(quoteKey === '' ? [] : quoteKey.split(','));
   const listProps = {
     keyboardShouldPersistTaps: 'handled',
     keyExtractor: (hit: SearchHit) => hit.symbol,
-    renderItem: ({ item }: { item: SearchHit }) => <Hit hit={item} forHeader={forHeader} />,
+    renderItem: ({ item }: { item: SearchHit }) => <Hit hit={item} forHeader={forHeader} row={rows[item.symbol]} />,
     contentContainerStyle: { paddingBottom: bottom + 24 },
   } as const;
 
@@ -97,22 +129,7 @@ export default function SearchScreen() {
       {view.kind === 'suggestions' && (
         <SectionList
           {...listProps}
-          sections={
-            forHeader
-              ? [
-                  {
-                    title: 'Markets',
-                    data: MARKET_HEADER.map(({ symbol, name }) => ({
-                      symbol,
-                      name,
-                      kind: symbol.startsWith('^') ? ('index' as const) : isCryptoPair(symbol) ? ('crypto' as const) : symbol.endsWith('=X') ? ('currency' as const) : ('commodity' as const),
-                      exchange: '',
-                    })),
-                  },
-                  ...SUGGESTIONS,
-                ]
-              : SUGGESTIONS
-          }
+          sections={sections}
           stickySectionHeadersEnabled={false}
           renderSectionHeader={({ section }) => (
             <AppText size={18} weight="bold" style={styles.section}>
@@ -142,10 +159,15 @@ export default function SearchScreen() {
   );
 }
 
-function Hit({ hit, forHeader }: { hit: SearchHit; forHeader: boolean }) {
+function Hit({ hit, forHeader, row }: { hit: SearchHit; forHeader: boolean; row?: YahooQuote }) {
   const colors = useColors();
   const { activeList, saved, dispatch } = useSaved();
   const isAdded = forHeader ? saved.header.includes(hit.symbol) : activeList.symbols.includes(hit.symbol);
+  const fetched = useMemo(() => quoteFromHit(hit, row), [hit, row]);
+  const waiting = useMemo(() => waitingQuote(hit), [hit]);
+  const quote = useLiveQuote(fetched ?? waiting);
+  const priced = Number.isFinite(quote.price) && quote.price !== 0;
+  const tone = quote.changePct > 0 ? 'up' : quote.changePct < 0 ? 'down' : 'muted';
   const toggle = () => {
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     if (forHeader) dispatch({ type: 'toggleHeader', symbol: hit.symbol });
@@ -156,14 +178,28 @@ function Hit({ hit, forHeader }: { hit: SearchHit; forHeader: boolean }) {
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`Open ${hit.name}`}
-        style={styles.hitText}
+        style={styles.hitMain}
         onPress={() => router.push({ pathname: '/asset/[symbol]', params: { symbol: hit.symbol } })}>
-        <AppText size={16} weight="semibold">
-          {displaySymbol(hit.symbol)}
-        </AppText>
-        <AppText size={13} color="muted" numberOfLines={1}>
-          {[hit.name, hit.kind === 'stock' ? hit.exchange : KIND_LABELS[hit.kind]].join(' · ')}
-        </AppText>
+        <View style={styles.hitText}>
+          <AppText size={16} weight="semibold" numberOfLines={1}>
+            {displaySymbol(hit.symbol)}
+          </AppText>
+          <AppText size={13} color="muted" numberOfLines={1}>
+            {[hit.name, hit.kind === 'stock' ? hit.exchange : KIND_LABELS[hit.kind]].join(' · ')}
+          </AppText>
+        </View>
+        <View style={styles.price}>
+          {priced && (
+            <>
+              <AppText size={16} weight="medium">
+                {formatQuote(quote.kind, quote.price, quote)}
+              </AppText>
+              <AppText size={13} weight="medium" color={tone}>
+                {formatPercent(quote.changePct)}
+              </AppText>
+            </>
+          )}
+        </View>
       </Pressable>
       <IconButton
         icon={isAdded ? 'checkmark-circle' : 'add-circle-outline'}
@@ -182,5 +218,7 @@ const styles = StyleSheet.create({
   context: { paddingHorizontal: GUTTER, paddingTop: 10, paddingBottom: 4 },
   section: { paddingHorizontal: GUTTER, paddingTop: 18, paddingBottom: 4 },
   hit: { flexDirection: 'row', alignItems: 'center', paddingLeft: GUTTER, paddingRight: 12, height: 62 },
-  hitText: { flex: 1, height: 62, justifyContent: 'center', gap: 2 },
+  hitMain: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', height: 62, gap: 12 },
+  hitText: { flex: 1, minWidth: 0, height: 62, justifyContent: 'center', gap: 2 },
+  price: { minWidth: 92, flexShrink: 0, alignItems: 'flex-end', justifyContent: 'center', gap: 2 },
 });

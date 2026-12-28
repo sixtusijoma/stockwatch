@@ -6,7 +6,7 @@ import { loadRateDecisions, loadReleases } from '../src/data/macro';
 import { fetchCatalyst } from '../src/data/news';
 import { fetchCiks, fetchEarningsReleases, fetchEpsFacts, fetchFilingNews, fetchShareFacts } from '../src/data/sec';
 import { fetchEarningsSurprises } from '../src/data/earnings';
-import { fetchHistory, fetchMarketHeader, fetchQuote, fetchTopCrypto, fetchWatchRows, searchSymbols } from '../src/data/yahoo';
+import { fetchHistory, fetchMarketHeader, fetchQuote, fetchQuotes, fetchTopCrypto, fetchWatchRows, searchSymbols } from '../src/data/yahoo';
 import type { Quote } from '../src/logic/types';
 import { recordedResponse } from '../e2e/recorded';
 import type { Recorded } from '../e2e/replay';
@@ -53,6 +53,10 @@ it('reads recorded quotes, history, sparks and search', async () => {
   const rows = await fetchWatchRows(['NVDA', 'AAPL']);
   expect(rows.AAPL.quote.name).toMatch(/Apple/);
   expect(rows.NVDA.quote.symbol).toBe('NVDA');
+
+  const quotes = await fetchQuotes(['AMZN', 'ETH-BTC']);
+  expect(quotes.AMZN.regularMarketPrice).toBeGreaterThan(0);
+  expect(quotes['ETH-BTC'].regularMarketPrice).toBeGreaterThan(0);
 
   const hits = await searchSymbols('AAPL');
   expect(hits.some((hit) => hit.symbol === 'AAPL')).toBe(true);

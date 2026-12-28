@@ -12,7 +12,15 @@ import { fetchCatalyst } from './news';
 import { fetchCiks, fetchEarningsReleases, fetchEpsFacts, fetchShareFacts } from './sec';
 import { fetchEarningsSurprises } from './earnings';
 import { fetchForwardPe } from './forward-pe';
-import { fetchHistory, fetchMarketHeader, fetchQuote, fetchTopCrypto, fetchWatchRows, searchSymbols } from './yahoo';
+import {
+  fetchHistory,
+  fetchMarketHeader,
+  fetchQuote,
+  fetchQuotes,
+  fetchTopCrypto,
+  fetchWatchRows,
+  searchSymbols,
+} from './yahoo';
 
 const SECOND = 1000;
 const HOUR = 3600 * SECOND;
@@ -169,3 +177,13 @@ export const useSymbolSearch = (query: string) =>
     enabled: query !== '',
     staleTime: HOUR,
   });
+
+export const useSearchQuotes = (symbols: string[]) => {
+  const key = [...symbols].sort();
+  return useQuery({
+    queryKey: ['search-quotes', key],
+    queryFn: () => fetchQuotes(key),
+    enabled: key.length > 0,
+    placeholderData: keepPreviousData,
+  });
+};
