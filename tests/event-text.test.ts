@@ -113,7 +113,8 @@ describe('describeEvent', () => {
         surprise: { epsActual: 2.1, epsEstimate: 1.98, revenueActual: 114_477_000_000, revenueEstimate: 112_100_000_000 },
       },
     });
-    expect(beat.caption).toBe('Beat · $114.5B vs $112.1B est.');
+    expect(beat.title).toBe('EPS Beat · Quarterly results');
+    expect(beat.caption).toBe('EPS Beat · $114.5B vs $112.1B est.');
     expect(beat.figures.map(({ label }) => label)).toContain('revenue estimate');
 
     const actualOnly = describeEvent({
@@ -124,7 +125,29 @@ describe('describeEvent', () => {
         surprise: { epsActual: 1.5, epsEstimate: 1.6, revenueActual: 90_000_000_000 },
       },
     });
-    expect(actualOnly.caption).toBe('Miss · $90.0B');
+    expect(actualOnly.caption).toBe('EPS Miss · $90.0B');
     expect(actualOnly.figures.some(({ label }) => label === 'revenue estimate')).toBe(false);
+  });
+
+  it('labels an EPS miss even when revenue beats the estimate', () => {
+    const details = describeEvent({
+      type: 'earnings',
+      earnings: {
+        date: '2026-07-22',
+        url: 'https://www.sec.gov',
+        quarter: { start: '', end: '2026-06-30', value: 0.33, filed: '' },
+        surprise: { epsActual: 0.33, epsEstimate: 0.5424, revenueActual: 28_200_000_000, revenueEstimate: 26_400_000_000 },
+      },
+    });
+    expect(details.title).toBe('EPS Miss · Quarterly results');
+    expect(details.caption).toBe('EPS Miss · $28.2B vs $26.4B est.');
+    expect(details.released).toBe('Released Jul 22, 2026');
+    expect(details.figures).toEqual(
+      expect.arrayContaining([
+        { value: 'Miss', label: 'vs EPS estimate' },
+        { value: '$28.2B', label: 'revenue' },
+        { value: '$26.4B', label: 'revenue estimate' },
+      ]),
+    );
   });
 });

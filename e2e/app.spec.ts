@@ -90,7 +90,8 @@ test('scrubbing an event line keeps the chart in place and shows Fed and earning
   await page.getByRole('tab', { name: '1Y' }).click();
   await expect(page.getByText('Past year')).toBeVisible();
   await expect(page.getByText('Fed decisions')).toBeVisible();
-  await expect(page.getByText('Earnings')).toBeVisible();
+  await expect(page.getByText('Loading Earnings…')).toHaveCount(0);
+  await expect(page.getByText('Earnings', { exact: true })).toBeVisible();
 
   const chart = page.getByLabel(/Chart\. Drag to inspect/);
   const before = await chart.boundingBox();
@@ -139,7 +140,8 @@ test('event sheet next and previous stay open on tap', async ({ page }) => {
 test('earnings sheet shows beat or miss and revenue against the estimate', async ({ page }) => {
   await openApple(page);
   await page.getByRole('tab', { name: '1Y' }).click();
-  await expect(page.getByText('Earnings')).toBeVisible();
+  await expect(page.getByText('Loading Earnings…')).toHaveCount(0);
+  await expect(page.getByText('Earnings', { exact: true })).toBeVisible();
   const chart = page.getByLabel(/Chart\. Drag to inspect/);
   const box = await chart.boundingBox();
   expect(box).toBeTruthy();

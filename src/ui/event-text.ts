@@ -110,9 +110,11 @@ export function describeEvent(event: MarkerEvent): EventDetails {
           : undefined;
       const revenue =
         surprise?.revenueActual === undefined ? undefined : formatRevenueLine(surprise.revenueActual, surprise.revenueEstimate);
-      const caption = [result, revenue].filter(Boolean).join(' · ') || 'Quarterly results';
+      // The caption’s dollar figures are revenue, so the beat or miss has to say it is EPS.
+      const epsResult = result ? `EPS ${result}` : undefined;
+      const caption = [epsResult, revenue].filter(Boolean).join(' · ') || 'Quarterly results';
       return {
-        title: result ? `${result} · Quarterly results` : 'Quarterly results',
+        title: epsResult ? `${epsResult} · Quarterly results` : 'Quarterly results',
         caption,
         released: `Released ${formatDay(date)}`,
         figures: [

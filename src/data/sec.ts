@@ -1,7 +1,7 @@
 import type { NewsItem } from '../logic/catalyst';
 import type { ShareFact } from '../logic/market-cap';
 import type { EpsFact } from '../logic/pe';
-import { getJson, HttpError } from './http';
+import { getJson, getText, HttpError } from './http';
 
 /** Companies that moved their listing to a new SEC registrant, whose older reports sit under the old one. */
 const PREDECESSORS: Record<number, number> = {
@@ -80,9 +80,14 @@ export async function fetchShareFacts(cik: number): Promise<ShareFact[]> {
 const filingUrl = (cik: number, accession: string) =>
   `https://www.sec.gov/Archives/edgar/data/${cik}/${accession.replaceAll('-', '')}/${accession}-index.htm`;
 
+const documentUrl = (cik: number, accession: string, file: string) =>
+  `https://www.sec.gov/Archives/edgar/data/${cik}/${accession.replaceAll('-', '')}/${file}`;
+
 export type EarningsRelease = { date: string; url: string };
 
 const SEARCH_PAGE = 100;
+/** Production totals and the later earnings 8-K for the same quarter land within this window. */
+const NEARBY_RELEASE_DAYS = 70;
 
 type EarningsFiling = { items: string[]; eventDate: string; fileDate: string };
 
@@ -94,9 +99,95 @@ export function earningsDate({ items, eventDate, fileDate }: EarningsFiling): st
   return items.every((item) => ['2.02', '7.01', '9.01'].includes(item)) ? eventDate : fileDate;
 }
 
+const plainText = (html: string) =>
+  html
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;|&#160;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+const reportsEps = (text: string) => /\bdiluted eps\b|\bearnings per share\b|\beps\b/i.test(text);
+
+/** Production, delivery, guidance and preliminary Item 2.02 filings are not the quarterly report. */
+const isOperatingUpdate = (text: string) =>
+  !reportsEps(text) &&
+  (/\bproduction(?:\s*,|\s+and|\s*&)\s*deliver/i.test(text) ||
+    /\bvehicle production\b/i.test(text) ||
+    /\b(?:revising|updating|updated) (?:its |the )?guidance\b/i.test(text) ||
+    /\bpreliminary and unaudited\b/i.test(text) ||
+    /\bpreliminary\b.{0,80}\b(?:financial results|results)\b/i.test(text));
+
+const isQuarterlyResults = (text: string) =>
+  /\bfinancial results for\b|\bresults for the\b.{0,80}\bquarter\b|\bquarterly results\b/i.test(text) || reportsEps(text);
+
+/**
+ * Whether an Item 2.02 8-K or its exhibit is the quarterly earnings report. Null when the cover
+ * page only points at a press release and the exhibit still has to be read.
+ */
+export function earningsFilingKind(html: string): 'earnings' | 'other' | null {
+  const plain = plainText(html);
+  const item = /item\s*2\.02[\s\S]{0,1200}/i.exec(plain)?.[0] ?? plain;
+  if (isOperatingUpdate(item) || isOperatingUpdate(plain)) return 'other';
+  if (isQuarterlyResults(item) || isQuarterlyResults(plain)) return 'earnings';
+  return null;
+}
+
+const daysApart = (from: string, to: string) => Math.abs(Date.parse(to) - Date.parse(from)) / 86_400_000;
+
+type EarningsCandidate = EarningsRelease & { cik: number; adsh: string; file?: string };
+
+async function filingDocument(candidate: EarningsCandidate): Promise<string> {
+  if (candidate.file) return getText(documentUrl(candidate.cik, candidate.adsh, candidate.file));
+  const index = await getJson<{ directory: { item: { name: string }[] } }>(
+    documentUrl(candidate.cik, candidate.adsh, 'index.json'),
+  );
+  const file = index.directory.item
+    .map((item) => item.name)
+    .find((name) => /\.html?$/i.test(name) && !/index|exhibit|ex[-_]?99|^R\d+\.htm/i.test(name));
+  if (!file) throw new HttpError(404, documentUrl(candidate.cik, candidate.adsh, 'index.json'));
+  return getText(documentUrl(candidate.cik, candidate.adsh, file));
+}
+
+async function filingExhibit(candidate: EarningsCandidate): Promise<string | undefined> {
+  const index = await getJson<{ directory: { item: { name: string }[] } }>(
+    documentUrl(candidate.cik, candidate.adsh, 'index.json'),
+  );
+  const file = index.directory.item
+    .map((item) => item.name)
+    .find((name) => /\.html?$/i.test(name) && /exhibit|ex[-_]?99|dex99|pressrelease|pr\.html?$/i.test(name));
+  return file ? getText(documentUrl(candidate.cik, candidate.adsh, file)) : undefined;
+}
+
+/** Keep a nearby Item 2.02 only when it is the quarterly report. Failed reads stay, so a real release is not dropped. */
+async function isQuarterlyRelease(candidate: EarningsCandidate): Promise<boolean> {
+  try {
+    const report = earningsFilingKind(await filingDocument(candidate));
+    if (report === 'earnings') return true;
+    if (report === 'other') return false;
+    const exhibit = await filingExhibit(candidate);
+    return exhibit === undefined || earningsFilingKind(exhibit) !== 'other';
+  } catch (error) {
+    if (error instanceof HttpError) return true;
+    throw error;
+  }
+}
+
 /** Days a company announced results, from its 8-Ks filed under Item 2.02. */
 export async function fetchEarningsReleases(cik: number, today: string): Promise<EarningsRelease[]> {
-  type Hit = { _source: { adsh: string; period_ending: string; file_date: string; items: string[] | null; ciks: string[] } };
+  type Hit = {
+    _id?: string;
+    _source: {
+      adsh: string;
+      period_ending: string;
+      file_date: string;
+      items: string[] | null;
+      ciks: string[];
+      form?: string;
+    };
+  };
   type Page = { hits: { total: { value: number }; hits: Hit[] } };
   const ciks = [cik, PREDECESSORS[cik]].filter((id) => id !== undefined).map(padCik).join(',');
   const page = (from: number) =>
@@ -108,14 +199,31 @@ export async function fetchEarningsReleases(cik: number, today: string): Promise
   const rest = Math.ceil(first.hits.total.value / SEARCH_PAGE) - 1;
   const others = await Promise.all(Array.from({ length: rest }, (_, i) => page((i + 1) * SEARCH_PAGE)));
 
-  const byDate = new Map<string, EarningsRelease>();
-  for (const { _source: filing } of [first, ...others].flatMap(({ hits }) => hits.hits)) {
-    if (!filing.items?.includes('2.02')) continue;
+  const byDate = new Map<string, EarningsCandidate>();
+  for (const hit of [first, ...others].flatMap(({ hits }) => hits.hits)) {
+    const filing = hit._source;
+    if (!filing.items?.includes('2.02') || filing.form === '8-K/A') continue;
     const { items, period_ending: eventDate, file_date: fileDate } = filing;
     const date = earningsDate({ items, eventDate, fileDate });
-    byDate.set(date, { date, url: filingUrl(Number(filing.ciks[0]), filing.adsh) });
+    const filingCik = Number(filing.ciks[0]);
+    byDate.set(date, {
+      date,
+      url: filingUrl(filingCik, filing.adsh),
+      cik: filingCik,
+      adsh: filing.adsh,
+      file: hit._id?.split(':')[1],
+    });
   }
-  return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
+
+  const candidates = [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
+  const kept = await Promise.all(
+    candidates.map(async (candidate, i) => {
+      const nearby = candidates.some((other, j) => j !== i && daysApart(candidate.date, other.date) <= NEARBY_RELEASE_DAYS);
+      if (!nearby) return candidate;
+      return (await isQuarterlyRelease(candidate)) ? candidate : undefined;
+    }),
+  );
+  return kept.flatMap((candidate) => (candidate ? [{ date: candidate.date, url: candidate.url }] : []));
 }
 
 /** The company's latest 8-Ks as news items, for matching against a price move. */
