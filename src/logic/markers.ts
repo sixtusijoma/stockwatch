@@ -5,7 +5,7 @@ import { matchSurprise, type EarningsSurprise } from './earnings';
 import type { QuarterlyEps } from './pe';
 import type { AssetKind, GapPoint } from './types';
 
-const EVENT_CATEGORIES = ['fomc', 'earnings', 'cpi', 'pce', 'macro'] as const;
+const EVENT_CATEGORIES = ['fomc', 'earnings', 'cpi', 'pce', 'jobs', 'gdp', 'ppi'] as const;
 export type EventCategory = (typeof EVENT_CATEGORIES)[number];
 
 export type EarningsEvent = {
@@ -43,12 +43,10 @@ export const fomcMarkers = (decisions: RateDecision[]): Marker[] =>
     event: { type: 'fomc', decision },
   }));
 
-const RELEASE_CATEGORY = { cpi: 'cpi', pce: 'pce', jobs: 'macro', gdp: 'macro', ppi: 'macro' } as const;
-
 export const releaseMarkers = (releases: Release[]): Marker[] =>
   releases.map((release) => ({
     id: `${release.kind}-${release.date}`,
-    category: RELEASE_CATEGORY[release.kind],
+    category: release.kind,
     date: release.date,
     event: { type: 'release', release },
   }));
@@ -80,7 +78,15 @@ export function earningsMarkers(
 }
 
 /** Usual New York publication times, used only to position markers within intraday charts. */
-const USUAL_TIME: Record<EventCategory, string> = { fomc: '14:00', earnings: '12:00', cpi: '08:30', pce: '08:30', macro: '08:30' };
+const USUAL_TIME: Record<EventCategory, string> = {
+  fomc: '14:00',
+  earnings: '12:00',
+  cpi: '08:30',
+  pce: '08:30',
+  jobs: '08:30',
+  gdp: '08:30',
+  ppi: '08:30',
+};
 
 const utcDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 

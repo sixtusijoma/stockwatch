@@ -36,8 +36,15 @@ export const EVENT_COLORS: Record<EventCategory, string> = {
   earnings: '#8B5CF6',
   cpi: '#F97316',
   pce: '#EC4899',
-  macro: '#14B8A6',
+  jobs: '#14B8A6',
+  gdp: '#84CC16',
+  ppi: '#FACC15',
 };
+
+const LIGHT_EVENT_COLORS: Record<EventCategory, string> = { ...EVENT_COLORS, ppi: '#CA8A04' };
+
+export const useEventColors = (): Record<EventCategory, string> =>
+  useColorScheme() === 'dark' ? EVENT_COLORS : LIGHT_EVENT_COLORS;
 
 export const FONTS = {
   regular: 'Inter_400Regular',

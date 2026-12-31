@@ -11,7 +11,7 @@ import { Button, IconButton, Loading, Notice } from './controls';
 import { describeEvent, EVENT_DESCRIPTIONS, EVENT_LABELS } from './event-text';
 import { Sheet } from './sheet';
 import { AppText } from './text';
-import { EVENT_COLORS, useColors } from './theme';
+import { useColors, useEventColors } from './theme';
 
 type RowProps = { title: string; detail: string; children: ReactNode };
 
@@ -41,6 +41,7 @@ function Toggle({ isOn, color }: { isOn: boolean; color: string }) {
 }
 
 export function EventsSheet({ categories, onClose }: { categories: EventCategory[]; onClose: () => void }) {
+  const eventColors = useEventColors();
   const { saved, dispatch } = useSaved();
   return (
     <Sheet title="Events on the chart" onClose={onClose}>
@@ -52,7 +53,7 @@ export function EventsSheet({ categories, onClose }: { categories: EventCategory
           accessibilityState={{ checked: saved.chart.events.includes(category) }}
           onPress={() => dispatch({ type: 'toggleEvents', category })}>
           <SheetRow title={EVENT_LABELS[category]} detail={EVENT_DESCRIPTIONS[category]}>
-            <Toggle isOn={saved.chart.events.includes(category)} color={EVENT_COLORS[category]} />
+            <Toggle isOn={saved.chart.events.includes(category)} color={eventColors[category]} />
           </SheetRow>
         </Pressable>
       ))}
@@ -108,13 +109,14 @@ const monthRange = ({ points }: GlobalM2) =>
 type MarkerSheetProps = { markers: PlacedMarker[]; index: number; onSelect: (id: string) => void; onClose: () => void };
 
 export function MarkerSheet({ markers, index, onSelect, onClose }: MarkerSheetProps) {
+  const eventColors = useEventColors();
   const colors = useColors();
   const { category, event } = markers[index];
   const { title, caption, released, figures, note, link } = describeEvent(event);
   return (
     <Sheet title={title} onClose={onClose}>
       <View style={styles.released}>
-        <View style={[styles.dot, { backgroundColor: EVENT_COLORS[category] }]} />
+        <View style={[styles.dot, { backgroundColor: eventColors[category] }]} />
         <AppText color="muted">{released}</AppText>
       </View>
       {caption !== title && (

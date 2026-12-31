@@ -94,6 +94,20 @@ describe('market header', () => {
   });
 });
 
+describe('Jobs, GDP, PPI migration', () => {
+  it('turns the old combined toggle on into Jobs, GDP and PPI on', () => {
+    const previous = { ...STARTER, chart: { ...STARTER.chart, events: ['fomc', 'earnings', 'macro'] } };
+    const loaded = appReducer({ status: 'loading' }, { type: 'loaded', saved: previous as Saved });
+    expect(loaded.status === 'ready' && loaded.saved.chart.events).toEqual(['fomc', 'earnings', 'jobs', 'gdp', 'ppi']);
+  });
+
+  it('leaves Jobs, GDP and PPI off when the old combined toggle was off', () => {
+    const previous = { ...STARTER, chart: { ...STARTER.chart, events: ['fomc', 'earnings'] } };
+    const loaded = appReducer({ status: 'loading' }, { type: 'loaded', saved: previous as Saved });
+    expect(loaded.status === 'ready' && loaded.saved.chart.events).toEqual(['fomc', 'earnings']);
+  });
+});
+
 describe('ETH-BTC migration', () => {
   it('adds ETH-BTC once to an existing starter list', () => {
     const previous: Saved = {

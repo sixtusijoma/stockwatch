@@ -69,13 +69,24 @@ export function addEthBtcOnce(saved: Saved): Saved {
   };
 }
 
+/** The old combined Jobs, GDP, PPI toggle was stored as `macro`. */
+function migrateEvents(events: readonly string[]): EventCategory[] {
+  return events.flatMap((category) =>
+    category === 'macro' ? (['jobs', 'gdp', 'ppi'] as const) : [category as EventCategory],
+  );
+}
+
 function hydrate(saved: Saved | null): Saved {
   if (!saved) return STARTER;
   return addEthBtcOnce({
     ...STARTER,
     ...saved,
     header: saved.header ?? STARTER.header,
-    chart: { ...STARTER.chart, ...saved.chart },
+    chart: {
+      ...STARTER.chart,
+      ...saved.chart,
+      events: migrateEvents(saved.chart?.events ?? STARTER.chart.events),
+    },
     addedEthBtc: saved.addedEthBtc,
   });
 }

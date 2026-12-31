@@ -37,6 +37,16 @@ it('offers earnings only for stocks', () => {
   expect(categoriesFor('crypto')).not.toContain('earnings');
 });
 
+it('puts jobs, GDP and PPI in their own categories', () => {
+  const release = (kind: 'jobs' | 'gdp' | 'ppi') =>
+    releaseMarkers([{ kind, date: '2026-12-05', period: '2026-11-01', headline: 1, detail: 2 }])[0];
+  expect(release('jobs').category).toBe('jobs');
+  expect(release('gdp').category).toBe('gdp');
+  expect(release('ppi').category).toBe('ppi');
+  expect(categoriesFor('stock')).toEqual(['fomc', 'earnings', 'cpi', 'pce', 'jobs', 'gdp', 'ppi']);
+  expect(categoriesFor('etf')).toEqual(['fomc', 'cpi', 'pce', 'jobs', 'gdp', 'ppi']);
+});
+
 describe('earningsMarkers', () => {
   const quarter = (end: string, value: number) => ({ start: '', end, value, filed: '' });
   const quarters = [quarter('2025-09-27', 1.85), quarter('2025-12-27', 2.4), quarter('2026-06-27', 2.02), quarter('2026-09-26', 2.1)];

@@ -22,7 +22,7 @@ import { ExtendedLine } from './extended-line';
 import { FlashingPrice } from './flashing-price';
 import { CHART_HEIGHT, PriceChart } from './price-chart';
 import { AppText } from './text';
-import { EVENT_COLORS, GUTTER, useColors } from './theme';
+import { GUTTER, useColors, useEventColors } from './theme';
 
 type ReadyChart = Extract<ChartView, { kind: 'ready' }> & { scale: ChartScale };
 
@@ -207,12 +207,13 @@ function ScrubbedHeadline({ view, quote, timeframe, m2, scrub }: HeadlineProps) 
 }
 
 function ScrubEvent({ marker }: { marker?: PlacedMarker }) {
+  const eventColors = useEventColors();
   const details = marker ? describeEvent(marker.event) : null;
   return (
     <View style={styles.scrubEvent} accessibilityLabel={details ? details.caption : 'Event details'}>
       {marker && details && (
         <>
-          <View style={[styles.eventDot, { backgroundColor: EVENT_COLORS[marker.category] }]} />
+          <View style={[styles.eventDot, { backgroundColor: eventColors[marker.category] }]} />
           <AppText size={13} color="muted" numberOfLines={1}>
             {details.caption}
           </AppText>

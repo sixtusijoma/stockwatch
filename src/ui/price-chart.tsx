@@ -9,7 +9,7 @@ import { nearestMarker, type PlacedMarker } from '../logic/markers';
 import type { GapPoint, Point } from '../logic/types';
 import type { Scrub, ScrubAction } from '../state/screen-state';
 import { AppText } from './text';
-import { EVENT_COLORS, useColors } from './theme';
+import { useColors, useEventColors } from './theme';
 
 export const CHART_HEIGHT = 260;
 export const PLOT_TOP = 14;
@@ -47,6 +47,7 @@ export function PriceChart({
   width,
 }: Props) {
   const colors = useColors();
+  const eventColors = useEventColors();
   const color = isRatio ? colors.text : rising ? colors.up : colors.down;
   const y = yIn(valueRange([...points.map((point) => point.v), baseline]), PLOT_TOP, PLOT_BOTTOM);
   const last = points.findLastIndex((point) => point.v !== null);
@@ -75,7 +76,7 @@ export function PriceChart({
                 x2={marker.x}
                 y1={PLOT_TOP}
                 y2={PLOT_BOTTOM}
-                stroke={EVENT_COLORS[marker.category]}
+                stroke={eventColors[marker.category]}
                 strokeOpacity={active ? 0.95 : 0.28}
                 strokeWidth={active ? 1.75 : 1}
                 strokeDasharray={active ? undefined : '3 5'}

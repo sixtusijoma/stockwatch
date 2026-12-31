@@ -48,7 +48,7 @@ async function main() {
   await page.getByRole('tab', { name: 'Market Cap' }).click();
   await page.getByRole('button', { name: 'Global M2' }).click();
   await page.getByRole('button', { name: /Events/ }).click();
-  for (const name of ['CPI', 'Core PCE', 'Jobs, GDP, PPI']) {
+  for (const name of ['CPI', 'Core PCE', 'Jobs', 'GDP', 'PPI']) {
     const toggle = page.getByRole('switch', { name });
     if ((await toggle.getAttribute('aria-checked')) !== 'true') await toggle.click();
   }

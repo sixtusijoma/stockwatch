@@ -2,14 +2,15 @@ import { StyleSheet, View } from 'react-native';
 import type { EventCategory } from '../logic/markers';
 import { EVENT_LABELS } from './event-text';
 import { AppText } from './text';
-import { EVENT_COLORS, GUTTER } from './theme';
+import { GUTTER, useEventColors } from './theme';
 
 export function EventLegend({ categories }: { categories: EventCategory[] }) {
+  const eventColors = useEventColors();
   return (
     <View style={styles.legend}>
       {categories.map((category) => (
         <View key={category} style={styles.legendItem}>
-          <View style={[styles.dot, { backgroundColor: EVENT_COLORS[category] }]} />
+          <View style={[styles.dot, { backgroundColor: eventColors[category] }]} />
           <AppText size={12} color="muted">
             {EVENT_LABELS[category]}
           </AppText>

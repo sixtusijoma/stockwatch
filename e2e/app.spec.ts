@@ -353,10 +353,15 @@ test('event categories, money supply and saving', async ({ page }) => {
   await expect(page.getByText('Events on the chart')).toBeVisible();
   await page.getByRole('switch', { name: 'CPI' }).click();
   await page.getByRole('switch', { name: 'Core PCE' }).click();
-  await page.getByRole('switch', { name: 'Jobs, GDP, PPI' }).click();
+  await page.getByRole('switch', { name: 'Jobs' }).click();
+  await page.getByRole('switch', { name: 'GDP' }).click();
+  await page.getByRole('switch', { name: 'PPI' }).click();
   await page.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(page.getByText('Events on the chart')).toHaveCount(0);
   await expect(page.getByText('CPI', { exact: true })).toBeVisible();
+  await expect(page.getByText('Jobs', { exact: true })).toBeVisible();
+  await expect(page.getByText('GDP', { exact: true })).toBeVisible();
+  await expect(page.getByText('PPI', { exact: true })).toBeVisible();
 
   await page.getByRole('button', { name: 'Global M2' }).click();
   await expect(page.getByText(/M2 of the US/)).toBeVisible();

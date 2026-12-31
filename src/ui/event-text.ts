@@ -8,7 +8,9 @@ export const EVENT_LABELS: Record<EventCategory, string> = {
   earnings: 'Earnings',
   cpi: 'CPI',
   pce: 'Core PCE',
-  macro: 'Jobs, GDP, PPI',
+  jobs: 'Jobs',
+  gdp: 'GDP',
+  ppi: 'PPI',
 };
 
 export const EVENT_DESCRIPTIONS: Record<EventCategory, string> = {
@@ -16,7 +18,9 @@ export const EVENT_DESCRIPTIONS: Record<EventCategory, string> = {
   earnings: 'Quarterly results, from SEC 8-K filings',
   cpi: 'Consumer prices, since 1994',
   pce: 'The Fed’s preferred inflation gauge, since 2000',
-  macro: 'Payrolls and GDP since 1994, producer prices since 2014',
+  jobs: 'Payrolls, since 1994',
+  gdp: 'Gross domestic product, since 1994',
+  ppi: 'Producer prices, since 2014',
 };
 
 const RELEASE_NAMES: Record<ReleaseKind, string> = {

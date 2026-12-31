@@ -116,11 +116,6 @@ async function loadEarnings(client: QueryClient, symbol: string): Promise<Marker
   return earningsMarkers(releases, quarters, surprises);
 }
 
-async function loadMacro(): Promise<Marker[]> {
-  const releases = await Promise.all([loadReleases('jobs'), loadReleases('gdp'), loadReleases('ppi')]);
-  return releaseMarkers(releases.flat().sort((a, b) => a.date.localeCompare(b.date)));
-}
-
 const markersQuery = (category: EventCategory, symbol: string) =>
   queryOptions({
     queryKey: category === 'earnings' ? ['events', category, symbol] : ['events', category],
@@ -132,9 +127,10 @@ const markersQuery = (category: EventCategory, symbol: string) =>
           return loadEarnings(client, symbol);
         case 'cpi':
         case 'pce':
+        case 'jobs':
+        case 'gdp':
+        case 'ppi':
           return releaseMarkers(await loadReleases(category));
-        case 'macro':
-          return loadMacro();
       }
     },
     staleTime: HOUR,
