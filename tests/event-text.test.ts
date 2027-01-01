@@ -18,8 +18,8 @@ describe('describeEvent', () => {
     expect(describeEvent({ type: 'fomc', decision: { date: '2026-12-10', range: null } }).note).toMatch(/next day/);
   });
 
-  it('describes earnings with and without EPS', () => {
-    const withEps = describeEvent({
+  it('describes earnings with and without a quarter', () => {
+    const withQuarter = describeEvent({
       type: 'earnings',
       earnings: {
         date: '2026-10-29',
@@ -28,7 +28,10 @@ describe('describeEvent', () => {
         yearBefore: { start: '', end: '2025-09-27', value: 1.85, filed: '' },
       },
     });
-    expect(withEps.figures).toHaveLength(2);
+    expect(withQuarter.title).toBe('Q3 earnings');
+    expect(withQuarter.caption).toBe('Q3 earnings · Oct 29');
+    expect(withQuarter.figures).toEqual([]);
+    expect(withQuarter.caption).not.toMatch(/EPS/);
     expect(describeEvent({ type: 'earnings', earnings: { date: '2026-04-30', url: 'https://www.sec.gov' } }).figures).toEqual([]);
   });
 
@@ -92,7 +95,9 @@ describe('describeEvent', () => {
         quarter: { start: '', end: '2026-09-26', value: 2.1, filed: '' },
       },
     });
-    expect(details.figures).toHaveLength(1);
+    expect(details.caption).toBe('Q3 earnings · Oct 29');
+    expect(details.results).toEqual([]);
+    expect(details.figures).toEqual([]);
     expect(details.link?.label).toMatch(/SEC/);
   });
 
@@ -103,7 +108,7 @@ describe('describeEvent', () => {
     ).toBe('4.00%');
   });
 
-  it('puts beat or miss and revenue on the earnings caption, without inventing an estimate', () => {
+  it('puts a revenue beat or miss on the earnings caption, without inventing an estimate', () => {
     const beat = describeEvent({
       type: 'earnings',
       earnings: {
@@ -113,9 +118,10 @@ describe('describeEvent', () => {
         surprise: { epsActual: 2.1, epsEstimate: 1.98, revenueActual: 114_477_000_000, revenueEstimate: 112_100_000_000 },
       },
     });
-    expect(beat.title).toBe('EPS Beat · Quarterly results');
-    expect(beat.caption).toBe('EPS Beat · $114.5B vs $112.1B est.');
-    expect(beat.figures.map(({ label }) => label)).toContain('revenue estimate');
+    expect(beat.title).toBe('Q3 earnings');
+    expect(beat.caption).toBe('Q3 earnings · Nov 2\nRevenue $114.5B vs $112.1B est. · Beat');
+    expect(beat.results?.[0]?.[1]).toEqual({ text: 'Beat', tone: 'up' });
+    expect(beat.caption).not.toMatch(/EPS/);
 
     const actualOnly = describeEvent({
       type: 'earnings',
@@ -125,29 +131,81 @@ describe('describeEvent', () => {
         surprise: { epsActual: 1.5, epsEstimate: 1.6, revenueActual: 90_000_000_000 },
       },
     });
-    expect(actualOnly.caption).toBe('EPS Miss · $90.0B');
-    expect(actualOnly.figures.some(({ label }) => label === 'revenue estimate')).toBe(false);
+    expect(actualOnly.caption).toBe('Earnings · Nov 2\nRevenue $90.0B');
+    expect(actualOnly.results).toEqual([[{ text: 'Revenue $90.0B' }]]);
   });
 
-  it('labels an EPS miss even when revenue beats the estimate', () => {
+  it('bases beat or miss on revenue even when EPS missed', () => {
     const details = describeEvent({
       type: 'earnings',
       earnings: {
         date: '2026-07-22',
         url: 'https://www.sec.gov',
+        period: 'Q2',
         quarter: { start: '', end: '2026-06-30', value: 0.33, filed: '' },
         surprise: { epsActual: 0.33, epsEstimate: 0.5424, revenueActual: 28_200_000_000, revenueEstimate: 26_400_000_000 },
       },
     });
-    expect(details.title).toBe('EPS Miss · Quarterly results');
-    expect(details.caption).toBe('EPS Miss · $28.2B vs $26.4B est.');
+    expect(details.title).toBe('Q2 earnings');
+    expect(details.caption).toBe('Q2 earnings · Jul 22\nRevenue $28.2B vs $26.4B est. · Beat');
     expect(details.released).toBe('Released Jul 22, 2026');
-    expect(details.figures).toEqual(
-      expect.arrayContaining([
-        { value: 'Miss', label: 'vs EPS estimate' },
-        { value: '$28.2B', label: 'revenue' },
-        { value: '$26.4B', label: 'revenue estimate' },
-      ]),
-    );
+    expect(details.results).toEqual([
+      [{ text: 'Revenue $28.2B vs $26.4B est. · ' }, { text: 'Beat', tone: 'up' }],
+    ]);
+    expect(details.caption).not.toMatch(/EPS|Miss/);
+  });
+
+  it('omits a revenue result when there is no estimate, and omits revenue when there is no actual', () => {
+    const noEstimate = describeEvent({
+      type: 'earnings',
+      earnings: {
+        date: '2026-07-22',
+        url: 'https://www.sec.gov',
+        period: 'Q2',
+        surprise: { epsActual: 0.33, epsEstimate: 0.54, revenueActual: 28_200_000_000 },
+      },
+    });
+    expect(noEstimate.caption).toBe('Q2 earnings · Jul 22\nRevenue $28.2B');
+    expect(noEstimate.results).toEqual([[{ text: 'Revenue $28.2B' }]]);
+
+    const noRevenue = describeEvent({
+      type: 'earnings',
+      earnings: {
+        date: '2026-07-22',
+        url: 'https://www.sec.gov',
+        period: 'Q2',
+        surprise: { epsActual: 0.33, epsEstimate: 0.54 },
+      },
+    });
+    expect(noRevenue.caption).toBe('Q2 earnings · Jul 22');
+    expect(noRevenue.results).toEqual([]);
+  });
+
+  it('marks a revenue miss in red and keeps an in-line result muted', () => {
+    const miss = describeEvent({
+      type: 'earnings',
+      earnings: {
+        date: '2026-07-22',
+        url: 'https://www.sec.gov',
+        period: 'Q2',
+        surprise: { revenueActual: 26_000_000_000, revenueEstimate: 26_400_000_000 },
+      },
+    });
+    expect(miss.results).toEqual([
+      [{ text: 'Revenue $26.0B vs $26.4B est. · ' }, { text: 'Miss', tone: 'down' }],
+    ]);
+
+    const met = describeEvent({
+      type: 'earnings',
+      earnings: {
+        date: '2026-08-26',
+        url: 'https://www.sec.gov',
+        period: 'Q2',
+        quarter: { start: '2026-04-27', end: '2026-07-26', value: 2.46, filed: '', period: 'Q2' },
+        surprise: { revenueActual: 46_700_000_000, revenueEstimate: 46_700_000_000 },
+      },
+    });
+    expect(met.caption).toBe('Q2 earnings · Aug 26\nRevenue $46.7B vs $46.7B est. · Met');
+    expect(met.results?.[0]?.[1]).toEqual({ text: 'Met', tone: 'muted' });
   });
 });

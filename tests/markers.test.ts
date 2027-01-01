@@ -56,13 +56,26 @@ describe('earningsMarkers', () => {
       { quarterEnd: '2026-09-30', epsActual: 2.1, epsEstimate: 1.9, revenueActual: 100 },
     ]);
     expect(marker.event).toMatchObject({
-      earnings: { quarter: { value: 2.1 }, yearBefore: { value: 1.85 }, surprise: { epsEstimate: 1.9, revenueActual: 100 } },
+      earnings: {
+        period: 'Q3',
+        quarter: { value: 2.1 },
+        yearBefore: { value: 1.85 },
+        surprise: { epsEstimate: 1.9, revenueActual: 100 },
+      },
     });
   });
 
   it('leaves EPS out when filings do not have the quarter', () => {
     const [marker] = earningsMarkers([{ date: '2026-04-30', url: '' }], quarters);
     expect(marker.event).toMatchObject({ earnings: { quarter: undefined } });
+  });
+
+  it('keeps the fiscal quarter when it differs from the calendar quarter', () => {
+    const [marker] = earningsMarkers(
+      [{ date: '2026-08-26', url: '' }],
+      [{ start: '2026-04-27', end: '2026-07-26', value: 2.46, filed: '', period: 'Q2' }],
+    );
+    expect(marker.event).toMatchObject({ earnings: { period: 'Q2' } });
   });
 });
 

@@ -1,7 +1,15 @@
-import { earningsResult } from '../logic/earnings';
-import { formatDay, formatMonth, formatPrice, formatQuarter, formatRateRange, formatRevenue, formatRevenueLine } from '../logic/format';
+import { earningsResult, type EarningsResult } from '../logic/earnings';
+import {
+  fiscalQuarter,
+  formatDay,
+  formatMonth,
+  formatQuarter,
+  formatRateRange,
+  formatRevenue,
+  formatShortDay,
+} from '../logic/format';
 import type { Release, ReleaseKind } from '../logic/macro';
-import type { EventCategory, MarkerEvent } from '../logic/markers';
+import type { EarningsEvent, EventCategory, MarkerEvent } from '../logic/markers';
 
 export const EVENT_LABELS: Record<EventCategory, string> = {
   fomc: 'Fed decisions',
@@ -33,16 +41,48 @@ const RELEASE_NAMES: Record<ReleaseKind, string> = {
 
 export type Figure = { value: string; label: string };
 
+export type CaptionTone = 'up' | 'down' | 'muted';
+export type CaptionPart = { text: string; tone?: CaptionTone };
+export type CaptionLine = CaptionPart[];
+
 export type EventDetails = {
   title: string;
   /** Compact line shown while scrubbing, which never changes the chart’s place on the page. */
   caption: string;
+  /** Caption split into lines and colored Beat/Miss parts. Falls back to `caption` when omitted. */
+  captionLines?: CaptionLine[];
+  /** Revenue line for the earnings sheet, without the quarter heading. */
+  results?: CaptionLine[];
   /** When it came out, never the period it covers. */
   released: string;
   figures: Figure[];
   note: string;
   link?: { label: string; url: string };
 };
+
+const plain = (lines: CaptionLine[]) => lines.map((line) => line.map((part) => part.text).join('')).join('\n');
+
+const resultTone = (result: EarningsResult): CaptionTone =>
+  result === 'Beat' ? 'up' : result === 'Miss' ? 'down' : 'muted';
+
+function revenueLine(actual: number | undefined, estimate: number | undefined): CaptionLine | undefined {
+  if (actual === undefined) return undefined;
+  if (estimate === undefined) return [{ text: `Revenue ${formatRevenue(actual)}` }];
+  const result = earningsResult(actual, estimate);
+  return [
+    { text: `Revenue ${formatRevenue(actual)} vs ${formatRevenue(estimate)} est. · ` },
+    { text: result, tone: resultTone(result) },
+  ];
+}
+
+function earningsLines(earnings: EarningsEvent): { title: string; captionLines: CaptionLine[]; results: CaptionLine[] } {
+  const { date, period, quarter, surprise } = earnings;
+  const label = fiscalQuarter(period ?? quarter?.period, quarter?.end);
+  const title = label ? `${label} earnings` : 'Earnings';
+  const revenue = revenueLine(surprise?.revenueActual, surprise?.revenueEstimate);
+  const results = revenue ? [revenue] : [];
+  return { title, captionLines: [[{ text: `${title} · ${formatShortDay(date)}` }], ...results], results };
+}
 
 const sign = (value: number) => (value > 0 ? '+' : value < 0 ? '−' : '');
 const signedPercent = (value: number | null) =>
@@ -102,36 +142,18 @@ export function describeEvent(event: MarkerEvent): EventDetails {
       };
     }
     case 'earnings': {
-      const { date, url, quarter, yearBefore, surprise } = event.earnings;
-      const epsActual = surprise?.epsActual ?? quarter?.value;
-      const result =
-        surprise?.epsActual !== undefined && surprise.epsEstimate !== undefined
-          ? earningsResult(surprise.epsActual, surprise.epsEstimate)
-          : undefined;
-      const revenue =
-        surprise?.revenueActual === undefined ? undefined : formatRevenueLine(surprise.revenueActual, surprise.revenueEstimate);
-      // The caption’s dollar figures are revenue, so the beat or miss has to say it is EPS.
-      const epsResult = result ? `EPS ${result}` : undefined;
-      const caption = [epsResult, revenue].filter(Boolean).join(' · ') || 'Quarterly results';
+      const { date, url, quarter } = event.earnings;
+      const { title, captionLines, results } = earningsLines(event.earnings);
       return {
-        title: epsResult ? `${epsResult} · Quarterly results` : 'Quarterly results',
-        caption,
+        title,
+        caption: plain(captionLines),
+        captionLines,
+        results,
         released: `Released ${formatDay(date)}`,
-        figures: [
-          ...(result ? [{ value: result, label: 'vs EPS estimate' }] : []),
-          ...(epsActual !== undefined ? [{ value: formatPrice(epsActual), label: 'diluted EPS' }] : []),
-          ...(surprise?.epsEstimate !== undefined ? [{ value: formatPrice(surprise.epsEstimate), label: 'EPS estimate' }] : []),
-          ...(surprise?.revenueActual !== undefined
-            ? [{ value: formatRevenue(surprise.revenueActual), label: 'revenue' }]
-            : []),
-          ...(surprise?.revenueEstimate !== undefined
-            ? [{ value: formatRevenue(surprise.revenueEstimate), label: 'revenue estimate' }]
-            : []),
-          ...(yearBefore ? [{ value: formatPrice(yearBefore.value), label: 'EPS a year earlier' }] : []),
-        ],
+        figures: [],
         note: quarter
-          ? `For the quarter ended ${formatDay(quarter.end)}, in today’s shares. EPS from SEC filings. Beat or miss and revenue from Yahoo Finance, with StockAnalysis for older revenue and Finviz when it still publishes the revenue consensus.`
-          : 'SEC data has no EPS for this quarter.',
+          ? `For the quarter ended ${formatDay(quarter.end)}. Revenue from Yahoo Finance, with StockAnalysis for older quarters and Finviz when it still publishes the revenue consensus.`
+          : 'Revenue from Yahoo Finance, StockAnalysis, and Finviz when those sources have it.',
         link: { label: 'Open the SEC filing', url },
       };
     }

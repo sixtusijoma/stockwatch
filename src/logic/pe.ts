@@ -1,11 +1,12 @@
+import type { FiscalQuarter } from './format';
 import type { GapPoint, Point, Split } from './types';
 
 const DAY_MS = 86_400_000;
 
 /** One diluted EPS fact exactly as a company reported it in a 10-Q or 10-K. */
-export type EpsFact = { start: string; end: string; value: number; filed: string };
+export type EpsFact = { start: string; end: string; value: number; filed: string; period?: FiscalQuarter };
 
-export type QuarterlyEps = { start: string; end: string; value: number; filed: string };
+export type QuarterlyEps = { start: string; end: string; value: number; filed: string; period?: FiscalQuarter };
 
 /** Trailing twelve-month EPS, known to the market from the day `from`. */
 export type TrailingEps = { from: string; quarterEnd: string; value: number };
@@ -46,7 +47,7 @@ export function quarterlyEps(facts: EpsFact[], splits: Split[]): QuarterlyEps[] 
     if (inYear.length !== 3) continue;
     const q4Start = new Date(Date.parse(inYear[2].end) + DAY_MS).toISOString().slice(0, 10);
     const value = year.value - inYear.reduce((sum, quarter) => sum + quarter.value, 0);
-    quarters.push({ start: q4Start, end: year.end, value, filed: year.filed });
+    quarters.push({ start: q4Start, end: year.end, value, filed: year.filed, period: 'Q4' });
   }
   return quarters.sort((a, b) => a.end.localeCompare(b.end));
 }

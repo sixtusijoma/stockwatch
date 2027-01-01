@@ -105,6 +105,26 @@ it('treats a missing SEC EPS concept as no history, and keeps predecessor filing
   ]);
 });
 
+it('keeps the fiscal quarter from SEC EPS facts', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () =>
+      json({
+        units: {
+          'USD/shares': [
+            { start: '2026-04-27', end: '2026-07-26', val: 2.46, filed: '2026-08-26', form: '10-Q', fp: 'Q2' },
+            { start: '2026-07-27', end: '2026-10-25', val: 2.7, filed: '2026-12-09', form: '10-K', fp: 'FY' },
+          ],
+        },
+      }),
+    ),
+  );
+  await expect(fetchEpsFacts(1045810)).resolves.toEqual([
+    { start: '2026-04-27', end: '2026-07-26', value: 2.46, filed: '2026-08-26', period: 'Q2' },
+    { start: '2026-07-27', end: '2026-10-25', value: 2.7, filed: '2026-12-09', period: 'Q4' },
+  ]);
+});
+
 it('reads cover-page shares, and falls back to the balance sheet when that concept is missing', async () => {
   vi.stubGlobal(
     'fetch',

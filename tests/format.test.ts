@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   formatChange,
   formatDateTime,
+  fiscalQuarter,
   formatDay,
   formatMarketCap,
   formatMarketCapChange,
@@ -13,6 +14,7 @@ import {
   formatRatio,
   formatRevenue,
   formatRevenueLine,
+  formatShortDay,
   formatTime,
   newYorkDay,
   newYorkTime,
@@ -53,6 +55,13 @@ describe('dates', () => {
 
   it('names quarters', () => {
     expect(formatQuarter('2026-07-01')).toBe('Q3 2026');
+  });
+
+  it('keeps a compact earnings date and prefers the fiscal quarter', () => {
+    expect(formatShortDay('2026-07-22')).toBe('Jul 22');
+    expect(fiscalQuarter('Q2', '2026-07-26')).toBe('Q2');
+    expect(fiscalQuarter(undefined, '2026-06-30')).toBe('Q2');
+    expect(fiscalQuarter(undefined, undefined)).toBeUndefined();
   });
 });
 

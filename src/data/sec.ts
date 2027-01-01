@@ -1,4 +1,5 @@
 import type { NewsItem } from '../logic/catalyst';
+import type { FiscalQuarter } from '../logic/format';
 import type { ShareFact } from '../logic/market-cap';
 import type { EpsFact } from '../logic/pe';
 import { getJson, getText, HttpError } from './http';
@@ -28,7 +29,16 @@ export async function fetchCiks(): Promise<Record<string, number>> {
   return Object.fromEntries(Object.values(rows).map((row) => [row.ticker, row.cik_str]));
 }
 
-type Fact = { start: string; end: string; val: number; filed: string; form: string };
+type Fact = { start: string; end: string; val: number; filed: string; form: string; fp?: string };
+
+const QUARTER_MS = 125 * 86_400_000;
+
+/** 10-K quarter facts are tagged FY; a duration under a quarter and a bit is still fiscal Q4. */
+function fiscalPeriod(fp: string | undefined, start: string, end: string): FiscalQuarter | undefined {
+  if (fp === 'Q1' || fp === 'Q2' || fp === 'Q3' || fp === 'Q4') return fp;
+  if (fp === 'FY' && Date.parse(end) - Date.parse(start) < QUARTER_MS) return 'Q4';
+  return undefined;
+}
 
 /** Only US domestic filers count: foreign issuers report per ordinary share, which may not be one ADR. */
 async function fetchFiledEps(cik: number): Promise<EpsFact[]> {
@@ -37,7 +47,10 @@ async function fetchFiledEps(cik: number): Promise<EpsFact[]> {
     const { units } = await getJson<{ units: Record<string, Fact[]> }>(url);
     return (units['USD/shares'] ?? [])
       .filter((fact) => fact.form.startsWith('10-'))
-      .map((fact) => ({ start: fact.start, end: fact.end, value: fact.val, filed: fact.filed }));
+      .map((fact) => {
+        const period = fiscalPeriod(fact.fp, fact.start, fact.end);
+        return { start: fact.start, end: fact.end, value: fact.val, filed: fact.filed, ...(period ? { period } : {}) };
+      });
   } catch (error) {
     if (error instanceof HttpError && error.status === 404) return [];
     throw error;

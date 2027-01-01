@@ -104,6 +104,10 @@ export const formatDateTime = (ms: number, timeZone?: string) =>
 /** Formats a calendar date such as `2026-12-10` without shifting it across time zones. */
 export const formatDay = (day: string) => formatDate(Date.parse(day), 'UTC');
 
+/** Month and day only, such as `Jul 22`, for a compact earnings caption. */
+export const formatShortDay = (day: string) =>
+  new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(Date.parse(day));
+
 export function formatMonth(day: string): string {
   return new Intl.DateTimeFormat('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' }).format(Date.parse(day));
 }
@@ -111,6 +115,15 @@ export function formatMonth(day: string): string {
 export function formatQuarter(day: string): string {
   const date = new Date(day);
   return `Q${Math.floor(date.getUTCMonth() / 3) + 1} ${date.getUTCFullYear()}`;
+}
+
+export type FiscalQuarter = 'Q1' | 'Q2' | 'Q3' | 'Q4';
+
+/** Fiscal quarter when filings name it, otherwise the calendar quarter of the period end. */
+export function fiscalQuarter(period: string | undefined, end: string | undefined): FiscalQuarter | undefined {
+  if (period === 'Q1' || period === 'Q2' || period === 'Q3' || period === 'Q4') return period;
+  if (!end) return undefined;
+  return `Q${Math.floor(new Date(end).getUTCMonth() / 3) + 1}` as FiscalQuarter;
 }
 
 /** Calendar date in New York, where US markets, the Fed and the statistics agencies publish. */

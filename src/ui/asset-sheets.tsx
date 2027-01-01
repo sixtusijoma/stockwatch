@@ -8,6 +8,7 @@ import type { EventCategory, PlacedMarker } from '../logic/markers';
 import type { Loadable } from '../logic/types';
 import { useSaved } from '../state/store';
 import { Button, IconButton, Loading, Notice } from './controls';
+import { EventLines } from './event-lines';
 import { describeEvent, EVENT_DESCRIPTIONS, EVENT_LABELS } from './event-text';
 import { Sheet } from './sheet';
 import { AppText } from './text';
@@ -112,17 +113,23 @@ export function MarkerSheet({ markers, index, onSelect, onClose }: MarkerSheetPr
   const eventColors = useEventColors();
   const colors = useColors();
   const { category, event } = markers[index];
-  const { title, caption, released, figures, note, link } = describeEvent(event);
+  const { title, caption, results, released, figures, note, link } = describeEvent(event);
   return (
     <Sheet title={title} onClose={onClose}>
       <View style={styles.released}>
         <View style={[styles.dot, { backgroundColor: eventColors[category] }]} />
         <AppText color="muted">{released}</AppText>
       </View>
-      {caption !== title && (
-        <AppText size={15} weight="medium" style={styles.caption}>
-          {caption}
-        </AppText>
+      {results && results.length > 0 ? (
+        <View style={styles.caption}>
+          <EventLines lines={results} size={15} />
+        </View>
+      ) : (
+        caption !== title && (
+          <AppText size={15} weight="medium" style={styles.caption}>
+            {caption}
+          </AppText>
+        )
       )}
       {figures.length > 0 && (
         <View style={styles.figures}>

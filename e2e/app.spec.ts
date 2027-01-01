@@ -106,7 +106,7 @@ test('scrubbing an event line keeps the chart in place and shows Fed and earning
     const during = await chart.boundingBox();
     expect(during!.y).toBe(before!.y);
     sawFed = sawFed || (await page.getByText(/Fed (held rates|cut|raised) .*·/).isVisible().catch(() => false));
-    sawEarnings = sawEarnings || (await page.getByText(/(Beat|Miss|Met) · \$/).isVisible().catch(() => false));
+    sawEarnings = sawEarnings || (await page.getByText(/Revenue \$/).isVisible().catch(() => false));
   }
   await page.mouse.up();
   expect(sawFed).toBe(true);
@@ -152,12 +152,14 @@ test('earnings sheet shows beat or miss and revenue against the estimate', async
   }
   expect(opened).toBe(true);
   for (let i = 0; i < 12; i++) {
-    if (await page.getByText(/(Beat|Miss|Met) · \$/).isVisible().catch(() => false)) break;
+    if (await page.getByText(/Revenue \$/).isVisible().catch(() => false)) break;
     const next = page.getByLabel('Next event');
     if (await next.isDisabled()) break;
     await next.click();
   }
-  await expect(page.getByText(/(Beat|Miss|Met) · \$/)).toBeVisible();
+  await expect(page.getByText(/Q[1-4] earnings/)).toBeVisible();
+  await expect(page.getByText(/Revenue \$/)).toBeVisible();
+  await expect(page.getByText(/EPS \$/)).toHaveCount(0);
   await expect(page.getByText(/\$\d+(\.\d+)?[TBMK] vs \$\d+(\.\d+)?[TBMK] est\./)).toBeVisible();
   const revenue = page.getByText(/\$\d+(\.\d+)?[TBMK]/).first();
   await expect(revenue).toBeVisible();

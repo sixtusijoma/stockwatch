@@ -1,5 +1,5 @@
 import type { ChartScale } from './chart-scale';
-import { newYorkDay, newYorkTime } from './format';
+import { fiscalQuarter, newYorkDay, newYorkTime, type FiscalQuarter } from './format';
 import type { RateDecision, Release } from './macro';
 import { matchSurprise, type EarningsSurprise } from './earnings';
 import type { QuarterlyEps } from './pe';
@@ -11,6 +11,8 @@ export type EventCategory = (typeof EVENT_CATEGORIES)[number];
 export type EarningsEvent = {
   date: string;
   url: string;
+  /** Fiscal quarter these results cover, such as Q2. */
+  period?: FiscalQuarter;
   /** The quarter these results cover, and the same quarter a year before, where filings have them. */
   quarter?: QuarterlyEps;
   yearBefore?: QuarterlyEps;
@@ -68,11 +70,12 @@ export function earningsMarkers(
       revenueActual: matched.revenueActual,
       revenueEstimate: matched.revenueEstimate,
     };
+    const period = fiscalQuarter(quarter?.period, quarter?.end ?? matched?.quarterEnd);
     return {
       id: `earnings-${date}`,
       category: 'earnings',
       date,
-      event: { type: 'earnings', earnings: { date, url, quarter, yearBefore, surprise } },
+      event: { type: 'earnings', earnings: { date, url, period, quarter, yearBefore, surprise } },
     };
   });
 }

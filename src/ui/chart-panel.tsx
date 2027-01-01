@@ -17,6 +17,7 @@ import { periodLabel, pointLabel } from '../logic/period';
 import type { Point, Quote, Timeframe } from '../logic/types';
 import { eventCaptionReducer, NO_CAPTION, NOT_SCRUBBING, scrubReducer, type Scrub } from '../state/screen-state';
 import { Button, Loading, Notice } from './controls';
+import { EventLines } from './event-lines';
 import { describeEvent } from './event-text';
 import { ExtendedLine } from './extended-line';
 import { FlashingPrice } from './flashing-price';
@@ -214,9 +215,9 @@ function ScrubEvent({ marker }: { marker?: PlacedMarker }) {
       {marker && details && (
         <>
           <View style={[styles.eventDot, { backgroundColor: eventColors[marker.category] }]} />
-          <AppText size={13} color="muted" numberOfLines={1}>
-            {details.caption}
-          </AppText>
+          <View style={styles.eventCaption}>
+            <EventLines lines={details.captionLines ?? [[{ text: details.caption }]]} />
+          </View>
         </>
       )}
     </View>
@@ -260,6 +261,7 @@ const styles = StyleSheet.create({
   headline: { paddingHorizontal: GUTTER, paddingBottom: 14, gap: 2 },
   placeholder: { height: CHART_HEIGHT },
   stale: { paddingHorizontal: GUTTER, paddingTop: 6 },
-  scrubEvent: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: GUTTER, height: 22 },
-  eventDot: { width: 7, height: 7, borderRadius: 4 },
+  scrubEvent: { flexDirection: 'row', alignItems: 'flex-start', gap: 6, paddingHorizontal: GUTTER, minHeight: 40, paddingTop: 2 },
+  eventDot: { width: 7, height: 7, borderRadius: 4, marginTop: 5 },
+  eventCaption: { flex: 1 },
 });

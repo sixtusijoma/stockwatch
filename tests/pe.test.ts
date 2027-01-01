@@ -16,7 +16,7 @@ const APPLE_2026 = [
 describe('fiscal Q4', () => {
   it('is the full year less the three reported quarters', () => {
     const q4 = quarterlyEps(APPLE_2026, []).at(-1)!;
-    expect(q4).toMatchObject({ start: '2026-06-28', end: '2026-09-26', filed: '2026-11-03' });
+    expect(q4).toMatchObject({ start: '2026-06-28', end: '2026-09-26', filed: '2026-11-03', period: 'Q4' });
     expect(q4.value).toBeCloseTo(2.11);
   });
 
