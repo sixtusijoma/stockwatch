@@ -13,10 +13,17 @@ export type Release = {
   headline: number | null;
   /** CPI, Core PCE, PPI: change on the year, %. Jobs: unemployment rate, %. */
   detail: number | null;
+  /** Economist consensus for the headline figure, in the same units. Absent when no forecast was published. */
+  estimate?: number;
 };
 
 /** A rate decision. The target range is null until FRED publishes it, the day after the meeting. */
-export type RateDecision = { date: string; range: { lower: number; upper: number; change: number } | null };
+export type RateDecision = {
+  date: string;
+  range: { lower: number; upper: number; change: number } | null;
+  /** Consensus forecast for the upper end of the target range, in percent. */
+  expectedUpper?: number;
+};
 
 export type FedMove = 'hike' | 'cut' | 'hold';
 

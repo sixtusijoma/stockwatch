@@ -8,7 +8,6 @@ import { GUTTER, useColors, useEventColors } from './theme';
 const FED_LEGEND: { move: FedMove; label: string }[] = [
   { move: 'hike', label: 'Fed hike' },
   { move: 'cut', label: 'Fed cut' },
-  { move: 'hold', label: 'Fed hold' },
 ];
 
 export function EventLegend({ categories, markers }: { categories: EventCategory[]; markers: PlacedMarker[] }) {
@@ -26,7 +25,7 @@ export function EventLegend({ categories, markers }: { categories: EventCategory
       items.push({
         key: move,
         label,
-        color: move === 'hike' ? colors.down : move === 'cut' ? colors.up : eventColors.fomc,
+        color: move === 'hike' ? colors.down : colors.up,
       });
     }
   }

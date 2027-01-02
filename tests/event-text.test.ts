@@ -119,8 +119,8 @@ describe('describeEvent', () => {
       },
     });
     expect(beat.title).toBe('Q3 earnings');
-    expect(beat.caption).toBe('Q3 earnings · Nov 2\nRevenue $114.5B vs $112.1B est. · Beat');
-    expect(beat.results?.[0]?.[1]).toEqual({ text: 'Beat', tone: 'up' });
+    expect(beat.caption).toBe('Q3 earnings · Nov 2\nBeat · Revenue $114.5B vs $112.1B est.');
+    expect(beat.results?.[0]?.[0]).toEqual({ text: 'Beat', tone: 'up' });
     expect(beat.caption).not.toMatch(/EPS/);
 
     const actualOnly = describeEvent({
@@ -147,10 +147,10 @@ describe('describeEvent', () => {
       },
     });
     expect(details.title).toBe('Q2 earnings');
-    expect(details.caption).toBe('Q2 earnings · Jul 22\nRevenue $28.2B vs $26.4B est. · Beat');
+    expect(details.caption).toBe('Q2 earnings · Jul 22\nBeat · Revenue $28.2B vs $26.4B est.');
     expect(details.released).toBe('Released Jul 22, 2026');
     expect(details.results).toEqual([
-      [{ text: 'Revenue $28.2B vs $26.4B est. · ' }, { text: 'Beat', tone: 'up' }],
+      [{ text: 'Beat', tone: 'up' }, { text: ' · Revenue $28.2B vs $26.4B est.' }],
     ]);
     expect(details.caption).not.toMatch(/EPS|Miss/);
   });
@@ -192,7 +192,7 @@ describe('describeEvent', () => {
       },
     });
     expect(miss.results).toEqual([
-      [{ text: 'Revenue $26.0B vs $26.4B est. · ' }, { text: 'Miss', tone: 'down' }],
+      [{ text: 'Miss', tone: 'down' }, { text: ' · Revenue $26.0B vs $26.4B est.' }],
     ]);
 
     const met = describeEvent({
@@ -205,7 +205,82 @@ describe('describeEvent', () => {
         surprise: { revenueActual: 46_700_000_000, revenueEstimate: 46_700_000_000 },
       },
     });
-    expect(met.caption).toBe('Q2 earnings · Aug 26\nRevenue $46.7B vs $46.7B est. · Met');
-    expect(met.results?.[0]?.[1]).toEqual({ text: 'Met', tone: 'muted' });
+    expect(met.caption).toBe('Q2 earnings · Aug 26\nMet · Revenue $46.7B vs $46.7B est.');
+    expect(met.results?.[0]?.[0]).toEqual({ text: 'Met', tone: 'muted' });
+  });
+
+  it('puts an inflation surprise in front, with hotter in red and cooler in green', () => {
+    const hotter = describeEvent({
+      type: 'release',
+      release: { kind: 'cpi', date: '2026-11-10', period: '2026-10-01', headline: 0.4, detail: 3.7, estimate: 0.3 },
+    });
+    expect(hotter.caption).toBe('CPI for Oct 2026\nHotter · CPI +0.4% vs +0.3% est.');
+    expect(hotter.results).toEqual([[{ text: 'Hotter', tone: 'down' }, { text: ' · CPI +0.4% vs +0.3% est.' }]]);
+    expect(hotter.note).toMatch(/Investing\.com/);
+
+    const cooler = describeEvent({
+      type: 'release',
+      release: { kind: 'ppi', date: '2026-11-13', period: '2026-10-01', headline: 0.3, detail: 6.5, estimate: 0.4 },
+    });
+    expect(cooler.results?.[0]?.[0]).toEqual({ text: 'Cooler', tone: 'up' });
+
+    const inline = describeEvent({
+      type: 'release',
+      release: { kind: 'pce', date: '2026-12-23', period: '2026-11-01', headline: 0.2, detail: 3.4, estimate: 0.2 },
+    });
+    expect(inline.caption).toBe('Core PCE for Nov 2026\nIn line · Core PCE +0.2% vs +0.2% est.');
+    expect(inline.results?.[0]?.[0]).toEqual({ text: 'In line', tone: 'muted' });
+  });
+
+  it('marks payrolls and GDP as a beat or a miss, and omits a result without a consensus', () => {
+    const miss = describeEvent({
+      type: 'release',
+      release: { kind: 'jobs', date: '2026-12-04', period: '2026-11-01', headline: -6, detail: 4, estimate: 92 },
+    });
+    expect(miss.caption).toBe('Jobs report for Nov 2026\nMiss · Payrolls −6K vs +92K est.');
+    expect(miss.results?.[0]?.[0]).toEqual({ text: 'Miss', tone: 'down' });
+
+    const beat = describeEvent({
+      type: 'release',
+      release: { kind: 'gdp', date: '2026-10-29', period: '2026-07-01', headline: 3.4, detail: null, estimate: 3.2 },
+    });
+    expect(beat.caption).toBe('GDP for Q3 2026\nBeat · GDP +3.4% vs +3.2% est.');
+    expect(beat.results?.[0]?.[0]).toEqual({ text: 'Beat', tone: 'up' });
+
+    const bare = describeEvent({
+      type: 'release',
+      release: { kind: 'cpi', date: '2026-12-10', period: '2026-11-01', headline: -0.1, detail: 3.7 },
+    });
+    expect(bare.caption).toBe('CPI for Nov 2026');
+    expect(bare.results).toBeUndefined();
+    expect(bare.note).not.toMatch(/Investing/);
+  });
+
+  it('compares a Fed decision with the expected rate only when a consensus exists', () => {
+    const expected = describeEvent({
+      type: 'fomc',
+      decision: { date: '2026-12-09', range: { lower: 4, upper: 4.25, change: 0.25 }, expectedUpper: 4.25 },
+    });
+    expect(expected.caption).toBe('Fed raised 25 bps · 4.00–4.25%\nAs expected · 4.25% vs 4.25% est.');
+    expect(expected.results?.[0]?.[0]).toEqual({ text: 'As expected', tone: 'muted' });
+
+    const surprise = describeEvent({
+      type: 'fomc',
+      decision: { date: '2022-06-15', range: { lower: 1.5, upper: 1.75, change: 0.75 }, expectedUpper: 1.5 },
+    });
+    expect(surprise.results?.[0]?.[0]).toEqual({ text: 'Higher than expected', tone: 'down' });
+
+    const easier = describeEvent({
+      type: 'fomc',
+      decision: { date: '2024-09-18', range: { lower: 4.75, upper: 5, change: -0.5 }, expectedUpper: 5.25 },
+    });
+    expect(easier.results?.[0]?.[0]).toEqual({ text: 'Lower than expected', tone: 'up' });
+
+    const bare = describeEvent({
+      type: 'fomc',
+      decision: { date: '2026-12-09', range: { lower: 4, upper: 4.25, change: 0.25 } },
+    });
+    expect(bare.caption).toBe('Fed raised 25 bps · 4.00–4.25%');
+    expect(bare.results).toBeUndefined();
   });
 });

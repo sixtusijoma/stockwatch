@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildScale } from '../src/logic/chart-scale';
-import { categoriesFor, earningsMarkers, nearestMarker, placeMarkers, releaseMarkers, type PlacedMarker } from '../src/logic/markers';
+import { categoriesFor, earningsMarkers, fomcMarkers, nearestMarker, placeMarkers, releaseMarkers, type PlacedMarker } from '../src/logic/markers';
 
 const cpi = (date: string) => releaseMarkers([{ kind: 'cpi', date, period: '2026-11-01', headline: 0.1, detail: 3 }]);
 const at = (iso: string) => ({ t: Date.parse(iso), v: 1 });
@@ -29,6 +29,17 @@ describe('placeMarkers', () => {
     const fomc = [{ ...cpi('2026-12-09')[0], category: 'fomc' as const }];
     expect(placeMarkers(fomc, morning, buildScale(morning, 300), true)).toEqual([]);
   });
+});
+
+it('keeps Fed hikes and cuts on the chart and leaves holds off', () => {
+  const markers = fomcMarkers([
+    { date: '2026-07-29', range: { lower: 3.5, upper: 3.75, change: 0 } },
+    { date: '2026-09-16', range: { lower: 3.75, upper: 4, change: 0.25 } },
+    { date: '2026-10-28', range: { lower: 3.75, upper: 4, change: 0 } },
+    { date: '2025-12-10', range: { lower: 3.5, upper: 3.75, change: -0.25 } },
+    { date: '2026-12-10', range: null },
+  ]);
+  expect(markers.map(({ date }) => date)).toEqual(['2026-09-16', '2025-12-10']);
 });
 
 it('offers earnings only for stocks', () => {

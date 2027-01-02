@@ -1,6 +1,6 @@
 import type { ChartScale } from './chart-scale';
 import { fiscalQuarter, newYorkDay, newYorkTime, type FiscalQuarter } from './format';
-import type { RateDecision, Release } from './macro';
+import { fedMove, type RateDecision, type Release } from './macro';
 import { matchSurprise, type EarningsSurprise } from './earnings';
 import type { QuarterlyEps } from './pe';
 import type { AssetKind, GapPoint } from './types';
@@ -37,13 +37,16 @@ export type PlacedMarker = Marker & { x: number };
 export const categoriesFor = (kind: AssetKind): EventCategory[] =>
   EVENT_CATEGORIES.filter((category) => category !== 'earnings' || kind === 'stock');
 
+/** Chart markers for rate hikes and cuts. Holds stay off the chart. */
 export const fomcMarkers = (decisions: RateDecision[]): Marker[] =>
-  decisions.map((decision) => ({
-    id: `fomc-${decision.date}`,
-    category: 'fomc',
-    date: decision.date,
-    event: { type: 'fomc', decision },
-  }));
+  decisions
+    .filter((decision) => fedMove(decision) !== 'hold')
+    .map((decision) => ({
+      id: `fomc-${decision.date}`,
+      category: 'fomc',
+      date: decision.date,
+      event: { type: 'fomc', decision },
+    }));
 
 export const releaseMarkers = (releases: Release[]): Marker[] =>
   releases.map((release) => ({

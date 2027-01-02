@@ -4,6 +4,7 @@ import {
   formatDay,
   formatMonth,
   formatQuarter,
+  formatRate,
   formatRateRange,
   formatRevenue,
   formatShortDay,
@@ -22,7 +23,7 @@ export const EVENT_LABELS: Record<EventCategory, string> = {
 };
 
 export const EVENT_DESCRIPTIONS: Record<EventCategory, string> = {
-  fomc: 'FOMC rate decisions since 1994',
+  fomc: 'FOMC rate hikes and cuts since 1994',
   earnings: 'Quarterly results, from SEC 8-K filings',
   cpi: 'Consumer prices, since 1994',
   pce: 'The Fed’s preferred inflation gauge, since 2000',
@@ -70,8 +71,8 @@ function revenueLine(actual: number | undefined, estimate: number | undefined): 
   if (estimate === undefined) return [{ text: `Revenue ${formatRevenue(actual)}` }];
   const result = earningsResult(actual, estimate);
   return [
-    { text: `Revenue ${formatRevenue(actual)} vs ${formatRevenue(estimate)} est. · ` },
     { text: result, tone: resultTone(result) },
+    { text: ` · Revenue ${formatRevenue(actual)} vs ${formatRevenue(estimate)} est.` },
   ];
 }
 
@@ -87,6 +88,57 @@ function earningsLines(earnings: EarningsEvent): { title: string; captionLines: 
 const sign = (value: number) => (value > 0 ? '+' : value < 0 ? '−' : '');
 const signedPercent = (value: number | null) =>
   value === null ? 'n/a' : `${sign(value)}${Math.abs(value).toFixed(1)}%`;
+const signedPayrolls = (value: number) => `${sign(value)}${Math.abs(value)}K`;
+
+const INFLATION_KINDS = new Set<ReleaseKind>(['cpi', 'pce', 'ppi']);
+
+const RELEASE_STATS: Record<ReleaseKind, string> = {
+  cpi: 'CPI',
+  pce: 'Core PCE',
+  jobs: 'Payrolls',
+  gdp: 'GDP',
+  ppi: 'PPI',
+};
+
+/** Higher inflation is worse for stocks, so the label follows the surprise rather than Beat/Miss. */
+function releaseResult(kind: ReleaseKind, actual: number, estimate: number): { text: string; tone: CaptionTone } {
+  if (INFLATION_KINDS.has(kind)) {
+    if (actual > estimate) return { text: 'Hotter', tone: 'down' };
+    if (actual < estimate) return { text: 'Cooler', tone: 'up' };
+    return { text: 'In line', tone: 'muted' };
+  }
+  if (actual > estimate) return { text: 'Beat', tone: 'up' };
+  if (actual < estimate) return { text: 'Miss', tone: 'down' };
+  return { text: 'Met', tone: 'muted' };
+}
+
+function releaseStat(kind: ReleaseKind, value: number): string {
+  return kind === 'jobs' ? signedPayrolls(value) : signedPercent(value);
+}
+
+function releaseLine(release: Release): CaptionLine | undefined {
+  if (release.headline === null || release.estimate === undefined) return undefined;
+  const result = releaseResult(release.kind, release.headline, release.estimate);
+  return [
+    { text: result.text, tone: result.tone },
+    {
+      text: ` · ${RELEASE_STATS[release.kind]} ${releaseStat(release.kind, release.headline)} vs ${releaseStat(release.kind, release.estimate)} est.`,
+    },
+  ];
+}
+
+function fedExpectationLine(decision: { range: { upper: number } | null; expectedUpper?: number }): CaptionLine | undefined {
+  if (!decision.range || decision.expectedUpper === undefined) return undefined;
+  const { upper } = decision.range;
+  const expected = decision.expectedUpper;
+  const result =
+    upper > expected
+      ? { text: 'Higher than expected', tone: 'down' as const }
+      : upper < expected
+        ? { text: 'Lower than expected', tone: 'up' as const }
+        : { text: 'As expected', tone: 'muted' as const };
+  return [result, { text: ` · ${formatRate(upper)} vs ${formatRate(expected)} est.` }];
+}
 
 function releaseFigures({ kind, headline, detail }: Release): Figure[] {
   if (kind === 'jobs') {
@@ -104,11 +156,12 @@ function releaseFigures({ kind, headline, detail }: Release): Figure[] {
   ];
 }
 
-function releaseNote({ kind, headline, detail }: Release): string {
+function releaseNote({ kind, headline, detail, estimate }: Release): string {
   const gap = headline === null || (detail === null && kind !== 'gdp');
-  return gap
+  const figures = gap
     ? 'n/a: the earlier month needed for the comparison was never published. Figures are as first released.'
     : 'Figures as first released that day, before revisions. Source: ALFRED, St. Louis Fed.';
+  return estimate === undefined ? figures : `${figures} Consensus from Investing.com.`;
 }
 
 export function describeEvent(event: MarkerEvent): EventDetails {
@@ -130,15 +183,22 @@ export function describeEvent(event: MarkerEvent): EventDetails {
       const band = formatRateRange(lower, upper);
       const title =
         change === 0 ? `Fed held rates · ${band}` : change > 0 ? `Fed raised ${points} bps · ${band}` : `Fed cut ${points} bps · ${band}`;
+      const expectation = fedExpectationLine(event.decision);
+      const captionLines = expectation ? [[{ text: title }], expectation] : undefined;
       return {
         title,
-        caption: title,
+        caption: captionLines ? plain(captionLines) : title,
+        captionLines,
+        results: expectation ? [expectation] : undefined,
         released,
         figures: [
           { value: band, label: 'target rate' },
           { value: points === 0 ? 'No change' : `${change > 0 ? '+' : '−'}${points} bp`, label: 'from before' },
         ],
-        note: 'Sources: Federal Reserve calendar, FRED.',
+        note:
+          event.decision.expectedUpper === undefined
+            ? 'Sources: Federal Reserve calendar, FRED.'
+            : 'Sources: Federal Reserve calendar, FRED. Consensus from Investing.com.',
       };
     }
     case 'earnings': {
@@ -161,9 +221,13 @@ export function describeEvent(event: MarkerEvent): EventDetails {
       const { release } = event;
       const period = release.kind === 'gdp' ? formatQuarter(release.period) : formatMonth(release.period);
       const title = `${RELEASE_NAMES[release.kind]} for ${period}`;
+      const line = releaseLine(release);
+      const captionLines = line ? [[{ text: title }], line] : undefined;
       return {
         title,
-        caption: title,
+        caption: captionLines ? plain(captionLines) : title,
+        captionLines,
+        results: line ? [line] : undefined,
         released: `Released ${formatDay(release.date)}`,
         figures: releaseFigures(release),
         note: releaseNote(release),

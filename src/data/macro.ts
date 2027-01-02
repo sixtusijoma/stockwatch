@@ -12,6 +12,7 @@ import {
   type Release,
   type ReleaseKind,
 } from '../logic/macro';
+import { loadConsensus } from './consensus';
 import { getText } from './http';
 import history from './macro-history.json';
 
@@ -84,23 +85,29 @@ type RateRow = [date: string, lower: number, upper: number, change: number];
 
 const lastDate = (rows: unknown[][]) => rows[rows.length - 1][0] as string;
 
+const withEstimate = (release: Release, forecasts: Map<string, number>): Release => {
+  const estimate = release.headline === null ? undefined : forecasts.get(release.date);
+  return estimate === undefined ? release : { ...release, estimate };
+};
+
+const withExpectedRate = (decision: RateDecision, forecasts: Map<string, number>): RateDecision => {
+  const expectedUpper = decision.range ? forecasts.get(decision.date) : undefined;
+  return expectedUpper === undefined ? decision : { ...decision, expectedUpper };
+};
+
 /** Published figures never change, so the app ships with them and only downloads what is newer. */
 export async function loadReleases(kind: ReleaseKind): Promise<Release[]> {
   const rows = history[kind] as ReleaseRow[];
   const shipped = rows.map(([date, period, headline, detail]) => ({ kind, date, period, headline, detail }));
-  try {
-    return [...shipped, ...(await fetchReleases(kind, lastDate(rows)))];
-  } catch {
-    return shipped;
-  }
+  const newer = fetchReleases(kind, lastDate(rows)).catch(() => []);
+  const [extra, forecasts] = await Promise.all([newer, loadConsensus(kind)]);
+  return [...shipped, ...extra].map((release) => withEstimate(release, forecasts));
 }
 
 export async function loadRateDecisions(): Promise<RateDecision[]> {
   const rows = history.fomc as RateRow[];
   const shipped = rows.map(([date, lower, upper, change]) => ({ date, range: { lower, upper, change } }));
-  try {
-    return [...shipped, ...(await fetchRateDecisions(lastDate(rows)))];
-  } catch {
-    return shipped;
-  }
+  const newer = fetchRateDecisions(lastDate(rows)).catch(() => []);
+  const [extra, forecasts] = await Promise.all([newer, loadConsensus('fomc')]);
+  return [...shipped, ...extra].map((decision) => withExpectedRate(decision, forecasts));
 }

@@ -21,6 +21,7 @@ const HOSTS = new Set([
   'datacenter-web.eastmoney.com',
   'stockanalysis.com',
   'finviz.com',
+  'sbcharts.investing.com',
 ]);
 
 /** What iOS sends for Expo Go, so the web build sees the same responses as the phone. */

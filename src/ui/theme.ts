@@ -47,13 +47,10 @@ const LIGHT_EVENT_COLORS: Record<EventCategory, string> = { ...EVENT_COLORS, ppi
 export const useEventColors = (): Record<EventCategory, string> =>
   useColorScheme() === 'dark' ? EVENT_COLORS : LIGHT_EVENT_COLORS;
 
-/** Fed hikes use the down red, cuts the up green, and holds the usual Fed blue. */
+/** Fed hikes use the down red and cuts the up green. */
 export function markerColor(marker: Marker, colors: Colors, eventColors: Record<EventCategory, string>): string {
   if (marker.event.type !== 'fomc') return eventColors[marker.category];
-  const move = fedMove(marker.event.decision);
-  if (move === 'hike') return colors.down;
-  if (move === 'cut') return colors.up;
-  return eventColors.fomc;
+  return fedMove(marker.event.decision) === 'hike' ? colors.down : colors.up;
 }
 
 export const FONTS = {

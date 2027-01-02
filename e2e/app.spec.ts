@@ -89,7 +89,7 @@ test('scrubbing an event line keeps the chart in place and shows Fed and earning
   await openApple(page);
   await page.getByRole('tab', { name: '1Y' }).click();
   await expect(page.getByText('Past year')).toBeVisible();
-  await expect(page.getByText(/Fed (hike|cut|hold)/).first()).toBeVisible();
+  await expect(page.getByText(/Fed (hike|cut)/).first()).toBeVisible();
   await expect(page.getByText('Loading Earnings…')).toHaveCount(0);
   await expect(page.getByText('Earnings', { exact: true })).toBeVisible();
 
@@ -105,7 +105,7 @@ test('scrubbing an event line keeps the chart in place and shows Fed and earning
     await page.mouse.move(before!.x + (before!.width * i) / 28, before!.y + before!.height / 2);
     const during = await chart.boundingBox();
     expect(during!.y).toBe(before!.y);
-    sawFed = sawFed || (await page.getByText(/Fed (held rates|cut|raised) .*·/).isVisible().catch(() => false));
+    sawFed = sawFed || (await page.getByText(/Fed (cut|raised) .*·/).isVisible().catch(() => false));
     sawEarnings = sawEarnings || (await page.getByText(/Revenue \$/).isVisible().catch(() => false));
   }
   await page.mouse.up();
@@ -232,7 +232,7 @@ test('vertical event lines open details on tap', async ({ page }) => {
   await openApple(page);
   await page.getByRole('tab', { name: '1Y' }).click();
   await expect(page.getByText('Past year')).toBeVisible();
-  await expect(page.getByText(/Fed (hike|cut|hold)/).first()).toBeVisible();
+  await expect(page.getByText(/Fed (hike|cut)/).first()).toBeVisible();
   const chart = page.getByLabel(/Chart\. Drag to inspect/);
   const box = await chart.boundingBox();
   expect(box).toBeTruthy();
