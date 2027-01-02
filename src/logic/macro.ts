@@ -18,6 +18,15 @@ export type Release = {
 /** A rate decision. The target range is null until FRED publishes it, the day after the meeting. */
 export type RateDecision = { date: string; range: { lower: number; upper: number; change: number } | null };
 
+export type FedMove = 'hike' | 'cut' | 'hold';
+
+/** Hike, cut, or hold. A decision whose new range is not out yet is drawn as a hold. */
+export function fedMove(decision: RateDecision): FedMove {
+  const change = decision.range?.change;
+  if (change === undefined || change === 0) return 'hold';
+  return change > 0 ? 'hike' : 'cut';
+}
+
 export type Observations = Map<string, number>;
 
 /** Parses a FRED CSV into one series per column; missing observations are left out. */

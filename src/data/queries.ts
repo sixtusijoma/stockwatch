@@ -108,10 +108,13 @@ export const useGlobalM2 = (enabled: boolean) =>
 async function loadEarnings(client: QueryClient, symbol: string): Promise<Marker[]> {
   const ciks = await client.ensureQueryData(ciksQuery);
   if (!(symbol in ciks)) return [];
-  const [releases, { quarters }, surprises] = await Promise.all([
-    fetchEarningsReleases(ciks[symbol], newYorkDay(Date.now())),
-    client.ensureQueryData(fundamentalsQuery(symbol)),
-    fetchEarningsSurprises(symbol),
+  const releases = await fetchEarningsReleases(ciks[symbol], newYorkDay(Date.now()));
+  const [quarters, surprises] = await Promise.all([
+    client.ensureQueryData(fundamentalsQuery(symbol)).then(
+      ({ quarters }) => quarters,
+      () => [],
+    ),
+    fetchEarningsSurprises(symbol).catch(() => []),
   ]);
   return earningsMarkers(releases, quarters, surprises);
 }

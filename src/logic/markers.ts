@@ -5,7 +5,7 @@ import { matchSurprise, type EarningsSurprise } from './earnings';
 import type { QuarterlyEps } from './pe';
 import type { AssetKind, GapPoint } from './types';
 
-const EVENT_CATEGORIES = ['fomc', 'earnings', 'cpi', 'pce', 'jobs', 'gdp', 'ppi'] as const;
+export const EVENT_CATEGORIES = ['fomc', 'earnings', 'cpi', 'pce', 'jobs', 'gdp', 'ppi'] as const;
 export type EventCategory = (typeof EVENT_CATEGORIES)[number];
 
 export type EarningsEvent = {

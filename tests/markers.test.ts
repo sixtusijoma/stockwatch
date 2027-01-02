@@ -70,6 +70,13 @@ describe('earningsMarkers', () => {
     expect(marker.event).toMatchObject({ earnings: { quarter: undefined } });
   });
 
+  it('keeps the earnings line when revenue and the estimate are missing', () => {
+    const markers = earningsMarkers([{ date: '2026-10-29', url: 'https://www.sec.gov' }], []);
+    expect(markers).toHaveLength(1);
+    expect(markers[0]).toMatchObject({ category: 'earnings', date: '2026-10-29' });
+    expect(markers[0].event).toMatchObject({ earnings: { surprise: undefined } });
+  });
+
   it('keeps the fiscal quarter when it differs from the calendar quarter', () => {
     const [marker] = earningsMarkers(
       [{ date: '2026-08-26', url: '' }],

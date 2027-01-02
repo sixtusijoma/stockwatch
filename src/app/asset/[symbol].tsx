@@ -278,7 +278,7 @@ function EventStatus({ results, markers }: { results: EventResult[]; markers: Pl
   const names = (group: EventResult[]) => group.map(({ category }) => EVENT_LABELS[category]).join(', ');
   return (
     <View>
-      <EventLegend categories={visible} />
+      <EventLegend categories={visible} markers={markers} />
       {loading.length > 0 && <LaneNote text={`Loading ${names(loading)}…`} />}
       {failed.length > 0 && (
         <Pressable accessibilityRole="button" onPress={() => failed.forEach(({ retry }) => retry())}>

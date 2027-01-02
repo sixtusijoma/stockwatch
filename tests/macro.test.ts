@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import history from '../src/data/macro-history.json';
 import {
+  fedMove,
   keepRealReleases,
   parseFomcCalendar,
   parseFredCsv,
@@ -105,5 +106,12 @@ describe('FOMC decisions', () => {
 
   it('has no range until the new one is published', () => {
     expect(readRateDecision('2025-09-18', upper, lower).range).toBeNull();
+  });
+
+  it('calls a rise a hike, a drop a cut, and no change a hold', () => {
+    expect(fedMove({ date: '2026-09-16', range: { lower: 3.75, upper: 4, change: 0.25 } })).toBe('hike');
+    expect(fedMove({ date: '2025-09-17', range: { lower: 4, upper: 4.25, change: -0.25 } })).toBe('cut');
+    expect(fedMove({ date: '2026-01-28', range: { lower: 3.5, upper: 3.75, change: 0 } })).toBe('hold');
+    expect(fedMove({ date: '2026-12-10', range: null })).toBe('hold');
   });
 });

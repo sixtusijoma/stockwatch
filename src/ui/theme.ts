@@ -1,5 +1,6 @@
 import { useColorScheme, useWindowDimensions } from 'react-native';
-import type { EventCategory } from '../logic/markers';
+import { fedMove } from '../logic/macro';
+import type { EventCategory, Marker } from '../logic/markers';
 
 const light = {
   background: '#FFFFFF',
@@ -45,6 +46,15 @@ const LIGHT_EVENT_COLORS: Record<EventCategory, string> = { ...EVENT_COLORS, ppi
 
 export const useEventColors = (): Record<EventCategory, string> =>
   useColorScheme() === 'dark' ? EVENT_COLORS : LIGHT_EVENT_COLORS;
+
+/** Fed hikes use the down red, cuts the up green, and holds the usual Fed blue. */
+export function markerColor(marker: Marker, colors: Colors, eventColors: Record<EventCategory, string>): string {
+  if (marker.event.type !== 'fomc') return eventColors[marker.category];
+  const move = fedMove(marker.event.decision);
+  if (move === 'hike') return colors.down;
+  if (move === 'cut') return colors.up;
+  return eventColors.fomc;
+}
 
 export const FONTS = {
   regular: 'Inter_400Regular',

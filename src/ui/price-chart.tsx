@@ -9,7 +9,7 @@ import { nearestMarker, type PlacedMarker } from '../logic/markers';
 import type { GapPoint, Point } from '../logic/types';
 import type { Scrub, ScrubAction } from '../state/screen-state';
 import { AppText } from './text';
-import { useColors, useEventColors } from './theme';
+import { markerColor, useColors, useEventColors } from './theme';
 
 export const CHART_HEIGHT = 260;
 export const PLOT_TOP = 14;
@@ -76,7 +76,7 @@ export function PriceChart({
                 x2={marker.x}
                 y1={PLOT_TOP}
                 y2={PLOT_BOTTOM}
-                stroke={eventColors[marker.category]}
+                stroke={markerColor(marker, colors, eventColors)}
                 strokeOpacity={active ? 0.95 : 0.28}
                 strokeWidth={active ? 1.75 : 1}
                 strokeDasharray={active ? undefined : '3 5'}

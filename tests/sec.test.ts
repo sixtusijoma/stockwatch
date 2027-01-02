@@ -164,6 +164,28 @@ it('keeps one Tesla earnings marker per quarter and leaves isolated reports from
   ]);
 });
 
+it('keeps nearby Item 2.02 filings when a document read fails on the network', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      const href = String(url);
+      if (href.includes('search-index')) {
+        return Response.json(
+          searchPage([
+            searchHit('0001318605-26-000016', 'tsla-20260102.htm', '2026-01-02', ['2.02', '9.01']),
+            searchHit('0001318605-26-003837', 'tsla-20260128.htm', '2026-01-28', ['2.02', '9.01']),
+          ]),
+        );
+      }
+      throw new TypeError('Network request failed');
+    }),
+  );
+  await expect(fetchEarningsReleases(1318605, '2026-12-31')).resolves.toEqual([
+    { date: '2026-01-02', url: 'https://www.sec.gov/Archives/edgar/data/1318605/000131860526000016/0001318605-26-000016-index.htm' },
+    { date: '2026-01-28', url: 'https://www.sec.gov/Archives/edgar/data/1318605/000131860526003837/0001318605-26-003837-index.htm' },
+  ]);
+});
+
 it('keeps a nearby Item 2.02 when the filing document cannot be read', async () => {
   vi.stubGlobal(
     'fetch',

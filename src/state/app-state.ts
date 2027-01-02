@@ -1,6 +1,6 @@
 import { MARKET_HEADER_SYMBOLS } from '../logic/assets';
 import type { ChartMode } from '../logic/chart-view';
-import type { EventCategory } from '../logic/markers';
+import { EVENT_CATEGORIES, type EventCategory } from '../logic/markers';
 import type { Timeframe } from '../logic/types';
 
 export type Watchlist = { id: string; name: string; symbols: string[] };
@@ -69,11 +69,16 @@ export function addEthBtcOnce(saved: Saved): Saved {
   };
 }
 
-/** The old combined Jobs, GDP, PPI toggle was stored as `macro`. */
-function migrateEvents(events: readonly string[]): EventCategory[] {
-  return events.flatMap((category) =>
-    category === 'macro' ? (['jobs', 'gdp', 'ppi'] as const) : [category as EventCategory],
-  );
+const EVENT_SET = new Set<string>(EVENT_CATEGORIES);
+
+/** The old combined Jobs, GDP, PPI toggle was stored as `macro`. Unknown keys are dropped. */
+function migrateEvents(events: unknown): EventCategory[] {
+  if (!Array.isArray(events)) return [...STARTER.chart.events];
+  const migrated = events.flatMap((category) => {
+    if (category === 'macro') return ['jobs', 'gdp', 'ppi'] as const;
+    return typeof category === 'string' && EVENT_SET.has(category) ? [category as EventCategory] : [];
+  });
+  return [...new Set(migrated)];
 }
 
 function hydrate(saved: Saved | null): Saved {

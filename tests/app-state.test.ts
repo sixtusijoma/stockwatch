@@ -106,6 +106,12 @@ describe('Jobs, GDP, PPI migration', () => {
     const loaded = appReducer({ status: 'loading' }, { type: 'loaded', saved: previous as Saved });
     expect(loaded.status === 'ready' && loaded.saved.chart.events).toEqual(['fomc', 'earnings']);
   });
+
+  it('falls back to the starter event toggles when saved events are not a list', () => {
+    const previous = { ...STARTER, chart: { ...STARTER.chart, events: 'macro' } };
+    const loaded = appReducer({ status: 'loading' }, { type: 'loaded', saved: previous as unknown as Saved });
+    expect(loaded.status === 'ready' && loaded.saved.chart.events).toEqual(['fomc', 'earnings']);
+  });
 });
 
 describe('ETH-BTC migration', () => {

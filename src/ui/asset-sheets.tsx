@@ -12,7 +12,7 @@ import { EventLines } from './event-lines';
 import { describeEvent, EVENT_DESCRIPTIONS, EVENT_LABELS } from './event-text';
 import { Sheet } from './sheet';
 import { AppText } from './text';
-import { useColors, useEventColors } from './theme';
+import { markerColor, useColors, useEventColors } from './theme';
 
 type RowProps = { title: string; detail: string; children: ReactNode };
 
@@ -112,12 +112,13 @@ type MarkerSheetProps = { markers: PlacedMarker[]; index: number; onSelect: (id:
 export function MarkerSheet({ markers, index, onSelect, onClose }: MarkerSheetProps) {
   const eventColors = useEventColors();
   const colors = useColors();
-  const { category, event } = markers[index];
+  const marker = markers[index];
+  const { event } = marker;
   const { title, caption, results, released, figures, note, link } = describeEvent(event);
   return (
     <Sheet title={title} onClose={onClose}>
       <View style={styles.released}>
-        <View style={[styles.dot, { backgroundColor: eventColors[category] }]} />
+        <View style={[styles.dot, { backgroundColor: markerColor(marker, colors, eventColors) }]} />
         <AppText color="muted">{released}</AppText>
       </View>
       {results && results.length > 0 ? (

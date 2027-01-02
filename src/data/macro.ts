@@ -88,11 +88,19 @@ const lastDate = (rows: unknown[][]) => rows[rows.length - 1][0] as string;
 export async function loadReleases(kind: ReleaseKind): Promise<Release[]> {
   const rows = history[kind] as ReleaseRow[];
   const shipped = rows.map(([date, period, headline, detail]) => ({ kind, date, period, headline, detail }));
-  return [...shipped, ...(await fetchReleases(kind, lastDate(rows)))];
+  try {
+    return [...shipped, ...(await fetchReleases(kind, lastDate(rows)))];
+  } catch {
+    return shipped;
+  }
 }
 
 export async function loadRateDecisions(): Promise<RateDecision[]> {
   const rows = history.fomc as RateRow[];
   const shipped = rows.map(([date, lower, upper, change]) => ({ date, range: { lower, upper, change } }));
-  return [...shipped, ...(await fetchRateDecisions(lastDate(rows)))];
+  try {
+    return [...shipped, ...(await fetchRateDecisions(lastDate(rows)))];
+  } catch {
+    return shipped;
+  }
 }

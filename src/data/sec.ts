@@ -182,10 +182,26 @@ async function isQuarterlyRelease(candidate: EarningsCandidate): Promise<boolean
     if (report === 'other') return false;
     const exhibit = await filingExhibit(candidate);
     return exhibit === undefined || earningsFilingKind(exhibit) !== 'other';
-  } catch (error) {
-    if (error instanceof HttpError) return true;
-    throw error;
+  } catch {
+    return true;
   }
+}
+
+const FILING_READS = 4;
+
+/** Read nearby filings a few at a time, so one dropped request cannot cancel the rest. */
+async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T, index: number) => Promise<R>): Promise<R[]> {
+  const results: R[] = new Array(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const index = next;
+      next += 1;
+      results[index] = await fn(items[index], index);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return results;
 }
 
 /** Days a company announced results, from its 8-Ks filed under Item 2.02. */
@@ -229,13 +245,11 @@ export async function fetchEarningsReleases(cik: number, today: string): Promise
   }
 
   const candidates = [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
-  const kept = await Promise.all(
-    candidates.map(async (candidate, i) => {
-      const nearby = candidates.some((other, j) => j !== i && daysApart(candidate.date, other.date) <= NEARBY_RELEASE_DAYS);
-      if (!nearby) return candidate;
-      return (await isQuarterlyRelease(candidate)) ? candidate : undefined;
-    }),
-  );
+  const kept = await mapLimit(candidates, FILING_READS, async (candidate, i) => {
+    const nearby = candidates.some((other, j) => j !== i && daysApart(candidate.date, other.date) <= NEARBY_RELEASE_DAYS);
+    if (!nearby) return candidate;
+    return (await isQuarterlyRelease(candidate)) ? candidate : undefined;
+  });
   return kept.flatMap((candidate) => (candidate ? [{ date: candidate.date, url: candidate.url }] : []));
 }
 

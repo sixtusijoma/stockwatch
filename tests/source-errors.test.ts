@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { fetchReleases, fetchRateDecisions } from '../src/data/macro';
+import { fetchReleases, fetchRateDecisions, loadRateDecisions } from '../src/data/macro';
 import { fetchCatalyst } from '../src/data/news';
 import { fetchEpsFacts, fetchFilingNews, fetchShareFacts } from '../src/data/sec';
 import { fetchHistory, fetchQuote, searchSymbols } from '../src/data/yahoo';
@@ -60,6 +60,18 @@ it('downloads core PCE without a second series, and skips a calendar with no new
   const releases = await fetchReleases('pce', '2026-12-23');
   expect(releases[0]?.date).toBe('2027-01-30');
   await expect(fetchRateDecisions('2026-12-09')).resolves.toEqual([]);
+});
+
+it('keeps shipped Fed decisions when the newer calendar cannot be read', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => {
+      throw new TypeError('Network request failed');
+    }),
+  );
+  const decisions = await loadRateDecisions();
+  expect(decisions.length).toBeGreaterThan(100);
+  expect(decisions.at(-1)?.date).toBe('2026-12-09');
 });
 
 it('reads a new Fed decision from the calendar and FRED', async () => {
